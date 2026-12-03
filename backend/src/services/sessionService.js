@@ -1,0 +1,308 @@
+const VisitorSession = require('../models/VisitorSession');
+const VisitorEvent = require('../models/VisitorEvent');
+const Project = require('../models/Project');
+const env = require('../config/env');
+const { getProjectMeta } = require('../config/projects');
+const { extractClientIp } = require('./ipService');
+const { lookupNetworkInfo } = require('./geoService');
+const { parseDeviceInfo } = require('./uaService');
+const {
+  cleanString,
+  sanitizeUrlPath,
+  extractReferrerDomain,
+  extractUtmParams,
+  sanitizeMetadata,
+} = require('./sanitizeService');
+
+function computeInactivityCutoff() {
+  return new Date(Date.now() - env.sessionInactivityMs);
+}
+
+/**
+ * Marks sessions inactive when no heartbeat or activity has been seen for 90s.
+ * Returns the list of newly deactivated sessions so Socket.IO can notify the dashboard.
+ */
+async function sweepInactiveSessions() {
+  const cutoff = computeInactivityCutoff();
+  const staleSessions = await VisitorSession.find({
+    status: 'active',
+    lastActivity: { $lt: cutoff },
+  })
+    .select('_id sessionId projectSlug')
+    .limit(200)
+    .lean();
+
+  if (staleSessions.length === 0) return [];
+
+  const ids = staleSessions.map((s) => s._id);
+  await VisitorSession.updateMany(
+    { _id: { $in: ids }, status: 'active' },
+    { $set: { status: 'inactive' } }
+  );
+
+  return staleSessions;
+}
+
+async function recordTrackVisit(req, projectSlug, payload) {
+  const project = getProjectMeta(projectSlug);
+  if (!project) {
+    throw new Error('Invalid project slug');
+  }
+
+  const now = new Date();
+  const sessionId = cleanString(payload.sessionId, '', 80);
+  const page = sanitizeUrlPath(payload.page || '/');
+  const title = cleanString(payload.title, 'Unknown', 120);
+  const referrerDomain = extractReferrerDomain(payload.referrer);
+  const utm = extractUtmParams(payload.rawUrl || payload.page, payload.utm);
+  const visitorType = ['new', 'returning'].includes(payload.visitorType)
+    ? payload.visitorType
+    : 'unknown';
+
+  const clientIp = extractClientIp(req);
+  const networkBase = await lookupNetworkInfo(clientIp);
+  const uaResult = parseDeviceInfo(req.headers['user-agent'], {
+    screenResolution: payload.screenResolution,
+    viewportSize: payload.viewportSize,
+    language: payload.language,
+    connectionType: payload.connectionType,
+    isOnline: payload.isOnline,
+    webdriver: payload.webdriver,
+  });
+
+  const network = {
+    ...networkBase,
+    isBot: uaResult.isBot,
+    botReason: uaResult.botReason,
+  };
+
+  const existing = await VisitorSession.findOne({ projectSlug, sessionId }).lean();
+
+  let session;
+  let isNewSession = false;
+
+  if (!existing) {
+    isNewSession = true;
+    session = await VisitorSession.findOneAndUpdate(
+      { projectSlug, sessionId },
+      {
+        $setOnInsert: {
+          sessionId,
+          projectSlug,
+          projectName: project.name,
+          entryPage: page,
+          previousPage: 'None',
+          referrerDomain,
+          utmSource: utm.utmSource,
+          utmMedium: utm.utmMedium,
+          utmCampaign: utm.utmCampaign,
+          firstActivity: now,
+          createdAt: now,
+          visitorType,
+          network,
+        },
+        $set: {
+          status: 'active',
+          currentPage: page,
+          lastActivity: now,
+          device: uaResult.device,
+        },
+        $inc: {
+          pageViews: 1,
+        },
+        $push: {
+          navigationHistory: {
+            $each: [{ page, title, type: payload.isSpa ? 'spa' : 'entry', timestamp: now }],
+            $slice: -100,
+          },
+        },
+      },
+      { upsert: true, new: true }
+    ).lean();
+  } else {
+    const previousPage = existing.currentPage && existing.currentPage !== page
+      ? existing.currentPage
+      : existing.previousPage || 'None';
+    const durationSeconds = Math.max(
+      0,
+      Math.round((now.getTime() - new Date(existing.firstActivity).getTime()) / 1000)
+    );
+
+    session = await VisitorSession.findOneAndUpdate(
+      { projectSlug, sessionId },
+      {
+        $set: {
+          status: 'active',
+          currentPage: page,
+          previousPage,
+          lastActivity: now,
+          durationSeconds,
+          'device.viewportSize': uaResult.device.viewportSize,
+          'device.connectionType': uaResult.device.connectionType,
+          'device.isOnline': uaResult.device.isOnline,
+        },
+        $inc: {
+          pageViews: 1,
+        },
+        $push: {
+          navigationHistory: {
+            $each: [{ page, title, type: payload.isSpa ? 'spa' : 'pageview', timestamp: now }],
+            $slice: -100,
+          },
+        },
+      },
+      { new: true }
+    ).lean();
+  }
+
+  // Record atomic VisitorEvent & Project aggregates (exclude bots from project totals)
+  await VisitorEvent.create({
+    sessionId,
+    projectSlug,
+    projectName: project.name,
+    eventType: 'pageview',
+    eventName: payload.isSpa ? 'spa_navigation' : 'page_view',
+    page,
+    label: title,
+    isBot: network.isBot,
+    timestamp: now,
+  });
+
+  if (!network.isBot) {
+    await Project.updateOne(
+      { slug: projectSlug },
+      {
+        $inc: {
+          totalVisitors: isNewSession ? 1 : 0,
+          totalPageViews: 1,
+        },
+        $set: { lastEventAt: now },
+      }
+    );
+  }
+
+  return { session, isNewSession };
+}
+
+async function recordHeartbeat(projectSlug, payload) {
+  const sessionId = cleanString(payload.sessionId, '', 80);
+  const now = new Date();
+  const page = payload.page ? sanitizeUrlPath(payload.page) : null;
+
+  const existing = await VisitorSession.findOne({ projectSlug, sessionId })
+    .select('firstActivity currentPage')
+    .lean();
+
+  if (!existing) {
+    return null;
+  }
+
+  const durationSeconds = Math.max(
+    0,
+    Math.round((now.getTime() - new Date(existing.firstActivity).getTime()) / 1000)
+  );
+
+  const updateFields = {
+    status: 'active',
+    lastActivity: now,
+    durationSeconds,
+  };
+
+  if (page) {
+    updateFields.currentPage = page;
+  }
+  if (typeof payload.isOnline === 'boolean') {
+    updateFields['device.isOnline'] = payload.isOnline;
+  }
+  if (typeof payload.viewportSize === 'string' && /^\d{2,5}x\d{2,5}$/.test(payload.viewportSize.trim())) {
+    updateFields['device.viewportSize'] = payload.viewportSize.trim();
+  }
+  if (typeof payload.connectionType === 'string' && payload.connectionType.trim()) {
+    updateFields['device.connectionType'] = cleanString(payload.connectionType.toLowerCase(), 'Unknown', 20);
+  }
+
+  const session = await VisitorSession.findOneAndUpdate(
+    { projectSlug, sessionId },
+    { $set: updateFields },
+    { new: true }
+  ).lean();
+
+  return session;
+}
+
+async function recordVisitorEvent(projectSlug, payload) {
+  const project = getProjectMeta(projectSlug);
+  if (!project) {
+    throw new Error('Invalid project slug');
+  }
+
+  const sessionId = cleanString(payload.sessionId, '', 80);
+  const now = new Date();
+  const eventType = payload.eventType; // click | demo | exit
+  const eventName = cleanString(payload.eventName, eventType, 80);
+  const page = sanitizeUrlPath(payload.page || '/');
+  const label = cleanString(payload.label, '', 120);
+  const metadata = sanitizeMetadata(payload.metadata);
+
+  const existing = await VisitorSession.findOne({ projectSlug, sessionId })
+    .select('firstActivity network.isBot')
+    .lean();
+
+  if (!existing) {
+    return null;
+  }
+
+  const durationSeconds = Math.max(
+    0,
+    Math.round((now.getTime() - new Date(existing.firstActivity).getTime()) / 1000)
+  );
+
+  const updateDoc = {
+    $set: {
+      lastActivity: now,
+      durationSeconds,
+    },
+  };
+
+  if (eventType === 'exit') {
+    updateDoc.$set.exitPage = page;
+    updateDoc.$set.status = 'inactive';
+    updateDoc.$push = {
+      navigationHistory: {
+        $each: [{ page, title: label || 'Session Exit', type: 'exit', timestamp: now }],
+        $slice: -100,
+      },
+    };
+  } else {
+    updateDoc.$set.status = 'active';
+    updateDoc.$inc = {
+      clickCount: eventType === 'click' ? 1 : 0,
+      demoEventCount: eventType === 'demo' ? 1 : 0,
+    };
+  }
+
+  const [session, event] = await Promise.all([
+    VisitorSession.findOneAndUpdate({ projectSlug, sessionId }, updateDoc, { new: true }).lean(),
+    VisitorEvent.create({
+      sessionId,
+      projectSlug,
+      projectName: project.name,
+      eventType,
+      eventName,
+      page,
+      label,
+      metadata,
+      isBot: Boolean(existing.network?.isBot),
+      timestamp: now,
+    }),
+  ]);
+
+  return { session, event };
+}
+
+module.exports = {
+  sweepInactiveSessions,
+  recordTrackVisit,
+  recordHeartbeat,
+  recordVisitorEvent,
+};

@@ -1,0 +1,212 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Radio } from 'lucide-react';
+import { apiFetch, createSocketConnection } from '../api/client';
+import Layout from '../components/Layout';
+import KpiCards from '../components/KpiCards';
+import FiltersBar from '../components/FiltersBar';
+import VisitorTable from '../components/VisitorTable';
+import VisitorDetailDrawer from '../components/VisitorDetailDrawer';
+import { formatIstTime, PROJECT_META } from '../utils/formatters';
+
+const INITIAL_LIVE_FILTERS = {
+  project: 'all',
+  status: 'active',
+  location: 'all',
+  isp: 'all',
+  dateFrom: '',
+  dateTo: '',
+  search: '',
+  includeBots: 'false',
+  page: 1,
+};
+
+export default function LiveVisitorsPage() {
+  const [filters, setFilters] = useState(INITIAL_LIVE_FILTERS);
+  const [stats, setStats] = useState(null);
+  const [visitors, setVisitors] = useState([]);
+  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
+  const [facets, setFacets] = useState({ locations: [], isps: [] });
+  const [liveFeed, setLiveFeed] = useState([]);
+  const [selectedVisitor, setSelectedVisitor] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [socketConnected, setSocketConnected] = useState(false);
+
+  const queryString = useMemo(() => {
+    const params = new URLSearchParams();
+    if (filters.project !== 'all') params.set('project', filters.project);
+    if (filters.status !== 'all') params.set('status', filters.status);
+    if (filters.location !== 'all') params.set('location', filters.location);
+    if (filters.isp !== 'all') params.set('isp', filters.isp);
+    if (filters.dateFrom) params.set('dateFrom', filters.dateFrom);
+    if (filters.dateTo) params.set('dateTo', filters.dateTo);
+    if (filters.search) params.set('search', filters.search);
+    if (filters.includeBots === 'true') params.set('includeBots', 'true');
+    params.set('page', String(filters.page || 1));
+    params.set('limit', '25');
+    return params.toString();
+  }, [filters]);
+
+  const fetchLive = useCallback(async () => {
+    setLoading(true);
+    try {
+      const targetProject = filters.project || 'all';
+      const [statsRes, visitorsRes] = await Promise.all([
+        apiFetch(`/api/stats?${queryString}`),
+        apiFetch(`/api/visitors/${targetProject}?${queryString}`),
+      ]);
+      setStats(statsRes);
+      setVisitors(visitorsRes.visitors || []);
+      setPagination(visitorsRes.pagination || { page: 1, totalPages: 1, total: 0 });
+      setFacets(visitorsRes.facets || { locations: [], isps: [] });
+    } finally {
+      setLoading(false);
+    }
+  }, [filters.project, queryString]);
+
+  useEffect(() => {
+    fetchLive();
+  }, [fetchLive]);
+
+  useEffect(() => {
+    const socket = createSocketConnection();
+
+    socket.on('connect', () => {
+      setSocketConnected(true);
+      socket.emit('subscribe:project', 'all');
+    });
+
+    socket.on('disconnect', () => {
+      setSocketConnected(false);
+    });
+
+    const pushFeed = (type, projectSlug, detail) => {
+      setLiveFeed((prev) =>
+        [
+          {
+            id: `${Date.now()}-${Math.random()}`,
+            type,
+            projectName: PROJECT_META[projectSlug]?.name || projectSlug,
+            detail,
+            time: new Date().toISOString(),
+          },
+          ...prev,
+        ].slice(0, 8)
+      );
+    };
+
+    socket.on('visitor:new', ({ projectSlug, session }) => {
+      pushFeed('New Visit', projectSlug, `${session.currentPage} • ${session.network?.city || 'Unknown'}`);
+      fetchLive();
+    });
+
+    socket.on('visitor:update', ({ projectSlug, session }) => {
+      pushFeed('Navigation', projectSlug, `${session.currentPage}`);
+      setVisitors((prev) =>
+        prev.map((v) => (v.sessionId === session.sessionId ? session : v))
+      );
+    });
+
+    socket.on('visitor:heartbeat', (payload) => {
+      setVisitors((prev) =>
+        prev.map((v) =>
+          v.sessionId === payload.sessionId
+            ? {
+                ...v,
+                status: 'active',
+                lastActivity: payload.lastActivity,
+                durationSeconds: payload.durationSeconds,
+                currentPage: payload.currentPage || v.currentPage,
+              }
+            : v
+        )
+      );
+    });
+
+    socket.on('visitor:event', ({ projectSlug, session, event }) => {
+      pushFeed(event?.eventType || 'Event', projectSlug, `${event?.eventName} on ${event?.page}`);
+      if (session) {
+        setVisitors((prev) =>
+          prev.map((v) => (v.sessionId === session.sessionId ? session : v))
+        );
+      }
+      if (event?.eventType === 'exit') {
+        fetchLive();
+      }
+    });
+
+    socket.on('sessions:inactive', () => {
+      fetchLive();
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, [fetchLive]);
+
+  return (
+    <Layout
+      socketConnected={socketConnected}
+      title="Live Visitors Monitor"
+      subtitle="Active sessions receiving 30s heartbeats (marked inactive after 90s silence)"
+    >
+      <KpiCards
+        kpis={stats?.kpis}
+        projectWise={stats?.projectWise}
+        showProjectBreakdown
+      />
+
+      {/* Live Stream Ticker */}
+      <div className="rounded-xl bg-slate-900/80 border border-slate-800/80 p-4">
+        <div className="flex items-center gap-2 mb-3">
+          <Radio className="h-4 w-4 text-emerald-400 animate-pulse" />
+          <h2 className="text-sm font-semibold text-white">Live Telemetry Stream</h2>
+        </div>
+        {liveFeed.length === 0 ? (
+          <p className="text-xs text-slate-500">
+            Listening for real-time pageviews, SPA transitions, clicks, and demo events...
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {liveFeed.map((item) => (
+              <div
+                key={item.id}
+                className="px-3 py-2 rounded-lg bg-slate-950/75 border border-slate-800 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-emerald-300">{item.type}</span>
+                  <span className="text-slate-500 font-mono">{formatIstTime(item.time)}</span>
+                </div>
+                <p className="text-slate-200 font-medium truncate mt-0.5">{item.projectName}</p>
+                <p className="text-slate-400 truncate">{item.detail}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <FiltersBar
+        filters={filters}
+        onChange={setFilters}
+        onReset={() => setFilters(INITIAL_LIVE_FILTERS)}
+        onRefresh={fetchLive}
+        showProjectFilter
+        locations={facets.locations}
+        isps={facets.isps}
+        loading={loading}
+      />
+
+      <VisitorTable
+        visitors={visitors}
+        pagination={pagination}
+        onPageChange={(page) => setFilters((prev) => ({ ...prev, page }))}
+        onSelectVisitor={setSelectedVisitor}
+        loading={loading}
+      />
+
+      <VisitorDetailDrawer
+        visitor={selectedVisitor}
+        onClose={() => setSelectedVisitor(null)}
+      />
+    </Layout>
+  );
+}

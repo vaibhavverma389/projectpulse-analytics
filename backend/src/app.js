@@ -1,0 +1,102 @@
+const path = require('path');
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+const cookieParser = require('cookie-parser');
+
+const env = require('./config/env');
+const authRoutes = require('./routes/authRoutes');
+const trackRoutes = require('./routes/trackRoutes');
+const analyticsRoutes = require('./routes/analyticsRoutes');
+
+function createApp() {
+  const app = express();
+
+  // Trust proxy (e.g. Render, Cloudflare, Vercel edge) for real client IP extraction
+  const trustProxyVal = /^\d+$/.test(String(env.trustProxy))
+    ? Number(env.trustProxy)
+    : env.trustProxy;
+  app.set('trust proxy', trustProxyVal);
+
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    })
+  );
+
+  app.use(cookieParser());
+  app.use(express.json({ limit: '32kb' }));
+  app.use(express.text({ type: 'text/plain', limit: '32kb' }));
+
+  const dashboardCors = cors({
+    origin(origin, callback) {
+      if (!origin) return callback(null, true);
+      const normalized = origin.replace(/\/+$/, '');
+      if (env.dashboardOrigins.includes(normalized)) {
+        return callback(null, true);
+      }
+      return callback(new Error('Origin not allowed by dashboard CORS policy'));
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  });
+
+  const trackerCors = cors({
+    origin(origin, callback) {
+      if (!origin) return callback(null, true);
+      const normalized = origin.replace(/\/+$/, '');
+      if (env.trackerOrigins.length === 0 || env.trackerOrigins.includes('*')) {
+        return callback(null, true);
+      }
+      if (
+        env.trackerOrigins.includes(normalized) ||
+        env.dashboardOrigins.includes(normalized)
+      ) {
+        return callback(null, true);
+      }
+      return callback(new Error('Origin not allowed by tracker CORS policy'));
+    },
+    credentials: false,
+    methods: ['GET', 'POST', 'OPTIONS'],
+    allowedHeaders: ['Content-Type'],
+  });
+
+  app.get('/api/health', (_req, res) => {
+    res.json({
+      status: 'ok',
+      service: 'ProjectPulse Backend',
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  // Common lightweight tracking script
+  app.get('/tracker.js', trackerCors, (_req, res) => {
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.sendFile(path.join(__dirname, 'public', 'tracker.js'));
+  });
+
+  // Protected admin authentication & analytics APIs
+  app.use('/api/auth', dashboardCors, authRoutes);
+  app.use(['/api/visitors', '/api/stats', '/api/sessions'], dashboardCors);
+  app.use('/api', analyticsRoutes);
+
+  // Public ingestion endpoints (for tracked projects)
+  app.use(['/api/track', '/api/heartbeat', '/api/events'], trackerCors);
+  app.use('/api', trackRoutes);
+
+  // CORS / general error handler
+  app.use((err, _req, res, _next) => {
+    if (err && err.message && err.message.includes('CORS')) {
+      return res.status(403).json({ error: err.message });
+    }
+    console.error('[Express Error]', err?.message || err);
+    return res.status(500).json({ error: 'Internal server error' });
+  });
+
+  return app;
+}
+
+module.exports = { createApp };

@@ -1,0 +1,180 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const { PassThrough } = require('node:stream');
+const vm = require('node:vm');
+const { authenticator } = require('otplib');
+
+process.env.JWT_SECRET = 'test-jwt-secret-key-minimum-32-chars!!';
+process.env.TOTP_ENCRYPTION_KEY = 'test-totp-encryption-key-32-chars!!';
+process.env.DASHBOARD_ORIGINS = 'http://localhost:5173';
+
+const { createApp } = require('../src/app');
+
+const { maskIp, getIpVersion, isPrivateOrLoopbackIp } = require('../src/services/ipService');
+const {
+  sanitizeUrlPath,
+  extractReferrerDomain,
+  extractUtmParams,
+} = require('../src/services/sanitizeService');
+const { parseDeviceInfo } = require('../src/services/uaService');
+const {
+  encryptSecret,
+  decryptSecret,
+  generateTotpSetup,
+  verifyTotpWithStep,
+  generateRecoveryCodes,
+  verifyRecoveryCode,
+} = require('../src/services/totpService');
+
+test('IP masking masks IPv4 to /24 and IPv6 to /48', () => {
+  assert.equal(getIpVersion('203.0.113.42'), 'IPv4');
+  assert.equal(maskIp('203.0.113.42'), '203.0.113.0');
+  assert.equal(getIpVersion('2001:db8:abcd:1234::1'), 'IPv6');
+  assert.equal(maskIp('2001:db8:abcd:1234::1'), '2001:0db8:abcd::');
+  assert.equal(isPrivateOrLoopbackIp('127.0.0.1'), true);
+  assert.equal(isPrivateOrLoopbackIp('8.8.8.8'), false);
+});
+
+test('URL sanitization strips sensitive parameters and preserves safe routes/UTMs', () => {
+  const dirty = '/reset?token=secret123&email=user@test.com&utm_source=linkedin&tab=prices';
+  const clean = sanitizeUrlPath(dirty);
+  assert.equal(clean.includes('secret123'), false);
+  assert.equal(clean.includes('user@test.com'), false);
+  assert.equal(clean, '/reset?utm_source=linkedin&tab=prices');
+
+  assert.equal(extractReferrerDomain('https://www.google.com/search?q=mandi'), 'www.google.com');
+  assert.equal(extractReferrerDomain(''), 'Direct');
+
+  const utm = extractUtmParams(dirty);
+  assert.equal(utm.utmSource, 'linkedin');
+});
+
+test('UA parser extracts device category and flags automated bots', () => {
+  const human = parseDeviceInfo(
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/125.0.0.0 Safari/537.36',
+    { screenResolution: '1920x1080', viewportSize: '1440x900', language: 'en-IN' }
+  );
+  assert.equal(human.isBot, false);
+  assert.equal(human.device.deviceCategory, 'desktop');
+  assert.equal(human.device.browserName, 'Chrome');
+  assert.equal(human.device.screenResolution, '1920x1080');
+
+  const bot = parseDeviceInfo('curl/8.4.0', {});
+  assert.equal(bot.isBot, true);
+});
+
+test('TOTP secret encryption, verification, and recovery codes work properly', () => {
+  const { secret, otpauthUrl } = generateTotpSetup('admin@projectpulse', 'ProjectPulse');
+  assert.ok(otpauthUrl.startsWith('otpauth://totp/'));
+
+  const encrypted = encryptSecret(secret);
+  assert.notEqual(encrypted, secret);
+  assert.equal(decryptSecret(encrypted), secret);
+
+  const code = authenticator.generate(secret);
+  const verified = verifyTotpWithStep(code, secret);
+  assert.equal(verified.valid, true);
+  assert.equal(typeof verified.matchedStep, 'number');
+
+  const { plainCodes, hashedRecords } = generateRecoveryCodes(4);
+  assert.equal(plainCodes.length, 4);
+  assert.equal(verifyRecoveryCode(plainCodes[2], hashedRecords), 2);
+  assert.equal(verifyRecoveryCode('FFFFF-FFFFF', hashedRecords), -1);
+});
+
+test('tracker.js parses cleanly as valid JavaScript', () => {
+  const trackerPath = path.join(__dirname, '../src/public/tracker.js');
+  const source = fs.readFileSync(trackerPath, 'utf8');
+  assert.doesNotThrow(() => new vm.Script(source));
+});
+
+function invokeExpressApp(app, { method, url, headers = {} }) {
+  return new Promise((resolve, reject) => {
+    const socket = new PassThrough();
+    socket.remoteAddress = '127.0.0.1';
+    const req = new http.IncomingMessage(socket);
+    req.method = method;
+    req.url = url;
+    req.headers = Object.fromEntries(
+      Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v])
+    );
+
+    const res = new http.ServerResponse(req);
+    const chunks = [];
+
+    res.assignSocket(socket);
+    const origWrite = res.write.bind(res);
+    res.write = (chunk, ...args) => {
+      if (chunk) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      return origWrite(chunk, ...args);
+    };
+    const origEnd = res.end.bind(res);
+    res.end = (chunk, ...args) => {
+      if (chunk && typeof chunk !== 'function') {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      }
+      const headersOut = {};
+      for (const [k, v] of Object.entries(res.getHeaders())) {
+        headersOut[k.toLowerCase()] = v;
+      }
+      const status = res.statusCode;
+      origEnd(chunk, ...args);
+      resolve({
+        status,
+        headers: headersOut,
+        body: Buffer.concat(chunks).toString('utf8'),
+      });
+    };
+
+    app.handle(req, res, reject);
+    req.push(null);
+  });
+}
+
+test('CORS preflight and credential headers work for dashboard auth and analytics routes', async () => {
+  const app = createApp();
+
+  for (const endpoint of ['/api/auth/me', '/api/auth/login', '/api/stats', '/api/visitors/all']) {
+    const preflight = await invokeExpressApp(app, {
+      method: 'OPTIONS',
+      url: endpoint,
+      headers: {
+        Origin: 'http://localhost:5173',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'content-type',
+      },
+    });
+    assert.equal(preflight.status, 204, `Preflight status for ${endpoint}`);
+    assert.equal(
+      preflight.headers['access-control-allow-origin'],
+      'http://localhost:5173',
+      `Allow-Origin for ${endpoint}`
+    );
+    assert.equal(
+      preflight.headers['access-control-allow-credentials'],
+      'true',
+      `Allow-Credentials for ${endpoint}`
+    );
+  }
+
+  const meRes = await invokeExpressApp(app, {
+    method: 'GET',
+    url: '/api/auth/me',
+    headers: { Origin: 'http://localhost:5173' },
+  });
+  assert.equal(meRes.status, 401);
+  assert.equal(meRes.headers['access-control-allow-credentials'], 'true');
+
+  const trackPreflight = await invokeExpressApp(app, {
+    method: 'OPTIONS',
+    url: '/api/track/mandi',
+    headers: {
+      Origin: 'https://digital-mandi.example.com',
+      'Access-Control-Request-Method': 'POST',
+    },
+  });
+  assert.equal(trackPreflight.status, 204);
+});
