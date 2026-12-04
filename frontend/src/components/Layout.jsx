@@ -21,7 +21,29 @@ const NAV_ITEMS = [
   { to: '/live', label: 'Live Visitors', icon: Radio },
 ];
 
-export default function Layout({ children, socketConnected, title, subtitle }) {
+export default function Layout({ children, socketConnected, realtimeStatus, title, subtitle }) {
+  const effectiveStatus = realtimeStatus || (socketConnected ? 'live' : 'connecting');
+  const statusStyles = {
+    live: {
+      badge: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30',
+      dot: 'bg-emerald-400 animate-pulse',
+      label: 'Live',
+      hint: 'Connected via real-time WebSocket',
+    },
+    polling: {
+      badge: 'bg-sky-500/10 text-sky-300 border-sky-500/30',
+      dot: 'bg-sky-400 animate-pulse',
+      label: 'Auto-Refresh',
+      hint: 'Serverless REST polling active',
+    },
+    connecting: {
+      badge: 'bg-amber-500/10 text-amber-300 border-amber-500/30',
+      dot: 'bg-amber-400',
+      label: 'Connecting',
+      hint: 'Connecting to backend telemetry stream',
+    },
+  };
+  const currentStatus = statusStyles[effectiveStatus] || statusStyles.connecting;
   const { logout, admin } = useAuth();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -180,18 +202,11 @@ export default function Layout({ children, socketConnected, title, subtitle }) {
               {istClock}
             </span>
             <div
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${
-                socketConnected
-                  ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
-                  : 'bg-amber-500/10 text-amber-300 border-amber-500/30'
-              }`}
+              title={currentStatus.hint}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${currentStatus.badge}`}
             >
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  socketConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
-                }`}
-              />
-              <span>{socketConnected ? 'Live' : 'Connecting'}</span>
+              <span className={`h-2 w-2 rounded-full ${currentStatus.dot}`} />
+              <span>{currentStatus.label}</span>
             </div>
           </div>
         </header>

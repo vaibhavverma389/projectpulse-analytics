@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Radio } from 'lucide-react';
-import { apiFetch, createSocketConnection } from '../api/client';
+import { apiFetch } from '../api/client';
+import { useRealtimeUpdates } from '../hooks/useRealtimeUpdates';
 import Layout from '../components/Layout';
 import KpiCards from '../components/KpiCards';
 import FiltersBar from '../components/FiltersBar';
@@ -29,7 +30,6 @@ export default function LiveVisitorsPage() {
   const [liveFeed, setLiveFeed] = useState([]);
   const [selectedVisitor, setSelectedVisitor] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [socketConnected, setSocketConnected] = useState(false);
 
   const queryString = useMemo(() => {
     const params = new URLSearchParams();
@@ -46,8 +46,8 @@ export default function LiveVisitorsPage() {
     return params.toString();
   }, [filters]);
 
-  const fetchLive = useCallback(async () => {
-    setLoading(true);
+  const fetchLive = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const targetProject = filters.project || 'all';
       const [statsRes, visitorsRes] = await Promise.all([
@@ -59,7 +59,7 @@ export default function LiveVisitorsPage() {
       setPagination(visitorsRes.pagination || { page: 1, totalPages: 1, total: 0 });
       setFacets(visitorsRes.facets || { locations: [], isps: [] });
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [filters.project, queryString]);
 
@@ -67,85 +67,80 @@ export default function LiveVisitorsPage() {
     fetchLive();
   }, [fetchLive]);
 
+  const fetchLiveRef = useRef(fetchLive);
   useEffect(() => {
-    const socket = createSocketConnection();
+    fetchLiveRef.current = fetchLive;
+  }, [fetchLive]);
 
-    socket.on('connect', () => {
-      setSocketConnected(true);
-      socket.emit('subscribe:project', 'all');
-    });
+  const realtimeStatus = useRealtimeUpdates({
+    projectSlug: 'all',
+    pollIntervalMs: 8000,
+    onPoll: () => fetchLiveRef.current({ silent: true }),
+    onSocketReady: (socket) => {
+      const pushFeed = (type, projectSlug, detail) => {
+        setLiveFeed((prev) =>
+          [
+            {
+              id: `${Date.now()}-${Math.random()}`,
+              type,
+              projectName: PROJECT_META[projectSlug]?.name || projectSlug,
+              detail,
+              time: new Date().toISOString(),
+            },
+            ...prev,
+          ].slice(0, 8)
+        );
+      };
 
-    socket.on('disconnect', () => {
-      setSocketConnected(false);
-    });
+      socket.on('visitor:new', ({ projectSlug, session }) => {
+        pushFeed('New Visit', projectSlug, `${session.currentPage} • ${session.network?.city || 'Unknown'}`);
+        fetchLiveRef.current({ silent: true });
+      });
 
-    const pushFeed = (type, projectSlug, detail) => {
-      setLiveFeed((prev) =>
-        [
-          {
-            id: `${Date.now()}-${Math.random()}`,
-            type,
-            projectName: PROJECT_META[projectSlug]?.name || projectSlug,
-            detail,
-            time: new Date().toISOString(),
-          },
-          ...prev,
-        ].slice(0, 8)
-      );
-    };
-
-    socket.on('visitor:new', ({ projectSlug, session }) => {
-      pushFeed('New Visit', projectSlug, `${session.currentPage} • ${session.network?.city || 'Unknown'}`);
-      fetchLive();
-    });
-
-    socket.on('visitor:update', ({ projectSlug, session }) => {
-      pushFeed('Navigation', projectSlug, `${session.currentPage}`);
-      setVisitors((prev) =>
-        prev.map((v) => (v.sessionId === session.sessionId ? session : v))
-      );
-    });
-
-    socket.on('visitor:heartbeat', (payload) => {
-      setVisitors((prev) =>
-        prev.map((v) =>
-          v.sessionId === payload.sessionId
-            ? {
-                ...v,
-                status: 'active',
-                lastActivity: payload.lastActivity,
-                durationSeconds: payload.durationSeconds,
-                currentPage: payload.currentPage || v.currentPage,
-              }
-            : v
-        )
-      );
-    });
-
-    socket.on('visitor:event', ({ projectSlug, session, event }) => {
-      pushFeed(event?.eventType || 'Event', projectSlug, `${event?.eventName} on ${event?.page}`);
-      if (session) {
+      socket.on('visitor:update', ({ projectSlug, session }) => {
+        pushFeed('Navigation', projectSlug, `${session.currentPage}`);
         setVisitors((prev) =>
           prev.map((v) => (v.sessionId === session.sessionId ? session : v))
         );
-      }
-      if (event?.eventType === 'exit') {
-        fetchLive();
-      }
-    });
+      });
 
-    socket.on('sessions:inactive', () => {
-      fetchLive();
-    });
+      socket.on('visitor:heartbeat', (payload) => {
+        setVisitors((prev) =>
+          prev.map((v) =>
+            v.sessionId === payload.sessionId
+              ? {
+                  ...v,
+                  status: 'active',
+                  lastActivity: payload.lastActivity,
+                  durationSeconds: payload.durationSeconds,
+                  currentPage: payload.currentPage || v.currentPage,
+                }
+              : v
+          )
+        );
+      });
 
-    return () => {
-      socket.disconnect();
-    };
-  }, [fetchLive]);
+      socket.on('visitor:event', ({ projectSlug, session, event }) => {
+        pushFeed(event?.eventType || 'Event', projectSlug, `${event?.eventName} on ${event?.page}`);
+        if (session) {
+          setVisitors((prev) =>
+            prev.map((v) => (v.sessionId === session.sessionId ? session : v))
+          );
+        }
+        if (event?.eventType === 'exit') {
+          fetchLiveRef.current({ silent: true });
+        }
+      });
+
+      socket.on('sessions:inactive', () => {
+        fetchLiveRef.current({ silent: true });
+      });
+    },
+  });
 
   return (
     <Layout
-      socketConnected={socketConnected}
+      realtimeStatus={realtimeStatus}
       title="Live Visitors Monitor"
       subtitle="Active sessions receiving 30s heartbeats (marked inactive after 90s silence)"
     >
@@ -163,7 +158,9 @@ export default function LiveVisitorsPage() {
         </div>
         {liveFeed.length === 0 ? (
           <p className="text-xs text-slate-500">
-            Listening for real-time pageviews, SPA transitions, clicks, and demo events...
+            {realtimeStatus === 'polling'
+              ? 'Serverless polling mode active — visitor table & KPIs auto-refresh every 8 seconds.'
+              : 'Listening for real-time pageviews, SPA transitions, clicks, and demo events...'}
           </p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">

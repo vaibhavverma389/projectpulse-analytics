@@ -33,3 +33,20 @@ export function createSocketConnection() {
     reconnectionDelay: 1500,
   });
 }
+
+let realtimeModePromise = null;
+
+export async function getRealtimeMode() {
+  const configured = (import.meta.env.VITE_REALTIME_MODE || '').trim().toLowerCase();
+  if (configured === 'polling' || configured === 'websocket') {
+    return configured;
+  }
+
+  if (!realtimeModePromise) {
+    realtimeModePromise = apiFetch('/api/health')
+      .then((data) => (data?.realtime === 'polling' ? 'polling' : 'websocket'))
+      .catch(() => 'websocket');
+  }
+
+  return realtimeModePromise;
+}

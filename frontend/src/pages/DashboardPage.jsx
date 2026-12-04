@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiFetch, createSocketConnection } from '../api/client';
+import { apiFetch } from '../api/client';
+import { useRealtimeUpdates } from '../hooks/useRealtimeUpdates';
 import Layout from '../components/Layout';
 import KpiCards from '../components/KpiCards';
 import ChartsSection from '../components/ChartsSection';
@@ -31,9 +32,12 @@ export default function DashboardPage({ projectSlug = 'all' }) {
   const [selectedVisitor, setSelectedVisitor] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [socketConnected, setSocketConnected] = useState(false);
 
   const statsDebounceRef = useRef(null);
+  const latestFiltersRef = useRef(filters);
+  useEffect(() => {
+    latestFiltersRef.current = filters;
+  }, [filters]);
 
   // Sync filters when navigating between /, /mandi, /bus, /student
   useEffect(() => {
@@ -56,8 +60,8 @@ export default function DashboardPage({ projectSlug = 'all' }) {
     return params.toString();
   }, [filters]);
 
-  const fetchAllData = useCallback(async () => {
-    setLoading(true);
+  const fetchAllData = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     setError('');
     try {
       const targetProject = filters.project || 'all';
@@ -72,7 +76,7 @@ export default function DashboardPage({ projectSlug = 'all' }) {
     } catch (err) {
       setError(err.message || 'Failed to load analytics data');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [filters.project, queryString]);
 
@@ -83,91 +87,96 @@ export default function DashboardPage({ projectSlug = 'all' }) {
   const scheduleStatsRefresh = useCallback(() => {
     if (statsDebounceRef.current) clearTimeout(statsDebounceRef.current);
     statsDebounceRef.current = setTimeout(() => {
-      fetchAllData();
+      fetchAllData({ silent: true });
     }, 1000);
   }, [fetchAllData]);
 
+  const scheduleStatsRefreshRef = useRef(scheduleStatsRefresh);
   useEffect(() => {
-    const socket = createSocketConnection();
+    scheduleStatsRefreshRef.current = scheduleStatsRefresh;
+  }, [scheduleStatsRefresh]);
 
-    socket.on('connect', () => {
-      setSocketConnected(true);
-      socket.emit('subscribe:project', projectSlug);
-    });
-
-    socket.on('disconnect', () => {
-      setSocketConnected(false);
-    });
-
-    const matchesScope = (slug) =>
-      projectSlug === 'all' ? filters.project === 'all' || filters.project === slug : slug === projectSlug;
-
-    socket.on('visitor:new', ({ projectSlug: slug, session }) => {
-      if (!matchesScope(slug)) return;
-      if (filters.page === 1 && filters.status !== 'inactive') {
-        setVisitors((prev) => {
-          const withoutDup = prev.filter((item) => item.sessionId !== session.sessionId);
-          return [session, ...withoutDup].slice(0, 25);
-        });
-      }
-      scheduleStatsRefresh();
-    });
-
-    socket.on('visitor:update', ({ projectSlug: slug, session }) => {
-      if (!matchesScope(slug)) return;
-      setVisitors((prev) => {
-        const exists = prev.some((item) => item.sessionId === session.sessionId);
-        if (!exists) return prev;
-        return prev.map((item) => (item.sessionId === session.sessionId ? session : item));
-      });
-      scheduleStatsRefresh();
-    });
-
-    socket.on('visitor:heartbeat', (payload) => {
-      if (!matchesScope(payload.projectSlug)) return;
-      setVisitors((prev) =>
-        prev.map((item) =>
-          item.sessionId === payload.sessionId
-            ? {
-                ...item,
-                status: payload.status || 'active',
-                lastActivity: payload.lastActivity,
-                durationSeconds: payload.durationSeconds,
-                currentPage: payload.currentPage || item.currentPage,
-              }
-            : item
-        )
-      );
-    });
-
-    socket.on('visitor:event', ({ projectSlug: slug, session }) => {
-      if (!matchesScope(slug) || !session) return;
-      setVisitors((prev) =>
-        prev.map((item) => (item.sessionId === session.sessionId ? session : item))
-      );
-      scheduleStatsRefresh();
-    });
-
-    socket.on('sessions:inactive', ({ sessionIds }) => {
-      if (!Array.isArray(sessionIds) || sessionIds.length === 0) return;
-      const set = new Set(sessionIds);
-      setVisitors((prev) =>
-        prev.map((item) => (set.has(item.sessionId) ? { ...item, status: 'inactive' } : item))
-      );
-      scheduleStatsRefresh();
-    });
-
+  useEffect(() => {
     return () => {
       if (statsDebounceRef.current) clearTimeout(statsDebounceRef.current);
-      socket.disconnect();
     };
-  }, [projectSlug, filters.project, filters.page, filters.status, scheduleStatsRefresh]);
+  }, []);
+
+  const realtimeStatus = useRealtimeUpdates({
+    projectSlug,
+    pollIntervalMs: 15000,
+    onPoll: () => fetchAllData({ silent: true }),
+    onSocketReady: (socket) => {
+      const matchesScope = (slug) => {
+        const currentFilters = latestFiltersRef.current;
+        return projectSlug === 'all'
+          ? currentFilters.project === 'all' || currentFilters.project === slug
+          : slug === projectSlug;
+      };
+
+      socket.on('visitor:new', ({ projectSlug: slug, session }) => {
+        if (!matchesScope(slug)) return;
+        const currentFilters = latestFiltersRef.current;
+        if (currentFilters.page === 1 && currentFilters.status !== 'inactive') {
+          setVisitors((prev) => {
+            const withoutDup = prev.filter((item) => item.sessionId !== session.sessionId);
+            return [session, ...withoutDup].slice(0, 25);
+          });
+        }
+        scheduleStatsRefreshRef.current();
+      });
+
+      socket.on('visitor:update', ({ projectSlug: slug, session }) => {
+        if (!matchesScope(slug)) return;
+        setVisitors((prev) => {
+          const exists = prev.some((item) => item.sessionId === session.sessionId);
+          if (!exists) return prev;
+          return prev.map((item) => (item.sessionId === session.sessionId ? session : item));
+        });
+        scheduleStatsRefreshRef.current();
+      });
+
+      socket.on('visitor:heartbeat', (payload) => {
+        if (!matchesScope(payload.projectSlug)) return;
+        setVisitors((prev) =>
+          prev.map((item) =>
+            item.sessionId === payload.sessionId
+              ? {
+                  ...item,
+                  status: payload.status || 'active',
+                  lastActivity: payload.lastActivity,
+                  durationSeconds: payload.durationSeconds,
+                  currentPage: payload.currentPage || item.currentPage,
+                }
+              : item
+          )
+        );
+      });
+
+      socket.on('visitor:event', ({ projectSlug: slug, session }) => {
+        if (!matchesScope(slug) || !session) return;
+        setVisitors((prev) =>
+          prev.map((item) => (item.sessionId === session.sessionId ? session : item))
+        );
+        scheduleStatsRefreshRef.current();
+      });
+
+      socket.on('sessions:inactive', ({ sessionIds }) => {
+        if (!Array.isArray(sessionIds) || sessionIds.length === 0) return;
+        const set = new Set(sessionIds);
+        setVisitors((prev) =>
+          prev.map((item) => (set.has(item.sessionId) ? { ...item, status: 'inactive' } : item))
+        );
+        scheduleStatsRefreshRef.current();
+      });
+    },
+  });
 
   const meta = PROJECT_META[projectSlug] || PROJECT_META.all;
 
   return (
     <Layout
-      socketConnected={socketConnected}
+      realtimeStatus={realtimeStatus}
       title={projectSlug === 'all' ? 'All Projects Overview' : meta.name}
       subtitle="Real-time centralized visitor telemetry • UTC stored, IST displayed"
     >
