@@ -63,6 +63,7 @@ router.post('/login', loginLimiter, parseBody(loginSchema), ensureDatabase, asyn
       return res.json({
         authenticated: true,
         method: 'recovery',
+        token,
         remainingRecoveryCodes,
         admin: {
           label: admin.label,
@@ -100,6 +101,7 @@ router.post('/login', loginLimiter, parseBody(loginSchema), ensureDatabase, asyn
     return res.json({
       authenticated: true,
       method: 'totp',
+      token,
       admin: {
         label: admin.label,
         lastLoginAt: admin.lastLoginAt,
@@ -121,10 +123,11 @@ async function recordFailedAttempt(admin) {
 }
 
 router.post('/logout', (req, res) => {
+  const cookieOpts = getCookieOptions();
   res.clearCookie(env.cookieName, {
     httpOnly: true,
-    secure: env.cookieSecure,
-    sameSite: env.cookieSameSite,
+    secure: cookieOpts.secure,
+    sameSite: cookieOpts.sameSite,
     path: '/',
   });
   return res.json({ authenticated: false, message: 'Logged out' });

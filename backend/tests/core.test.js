@@ -13,6 +13,7 @@ process.env.DASHBOARD_ORIGINS = 'http://localhost:5173';
 process.env.MONGODB_URI = '';
 
 const { createApp } = require('../src/app');
+const { signAdminToken, requireAdminAuth } = require('../src/middleware/auth');
 
 const { maskIp, getIpVersion, isPrivateOrLoopbackIp } = require('../src/services/ipService');
 const {
@@ -214,4 +215,31 @@ test('Vercel serverless entrypoint exports callable Express handler and serves h
   });
   assert.equal(trackerRes.status, 200);
   assert.ok(trackerRes.body.includes('ProjectPulse'));
+});
+
+test('requireAdminAuth accepts both HTTP-only cookie and Bearer Authorization fallback', () => {
+  const token = signAdminToken();
+  let nextCalled = false;
+
+  const reqWithBearer = {
+    cookies: {},
+    headers: { authorization: `Bearer ${token}` },
+  };
+  const resMock = {
+    statusCode: 200,
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(payload) {
+      this.payload = payload;
+      return this;
+    },
+  };
+
+  requireAdminAuth(reqWithBearer, resMock, () => {
+    nextCalled = true;
+  });
+  assert.equal(nextCalled, true);
+  assert.equal(reqWithBearer.admin.sub, 'primary_admin');
 });

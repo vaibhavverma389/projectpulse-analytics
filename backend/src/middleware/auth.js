@@ -30,17 +30,30 @@ function verifyAdminToken(token) {
 }
 
 function getCookieOptions() {
+  const sameSite = env.isServerless ? 'none' : env.cookieSameSite;
+  const secure = sameSite === 'none' ? true : env.cookieSecure;
   return {
     httpOnly: true,
-    secure: env.cookieSecure,
-    sameSite: env.cookieSameSite,
+    secure,
+    sameSite,
     maxAge: 24 * 60 * 60 * 1000, // 24 hours
     path: '/',
   };
 }
 
+function extractRequestToken(req) {
+  const cookieToken = req.cookies?.[env.cookieName];
+  if (cookieToken) return cookieToken;
+
+  const authHeader = req.headers?.authorization || '';
+  if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+    return authHeader.slice(7).trim();
+  }
+  return null;
+}
+
 function requireAdminAuth(req, res, next) {
-  const token = req.cookies?.[env.cookieName];
+  const token = extractRequestToken(req);
   const decoded = verifyAdminToken(token);
   if (!decoded) {
     return res.status(401).json({ error: 'Authentication required' });
@@ -53,7 +66,7 @@ function socketAuthMiddleware(socket, next) {
   try {
     const rawCookie = socket.handshake.headers?.cookie || '';
     const parsedCookies = cookie.parse(rawCookie);
-    const token = parsedCookies[env.cookieName];
+    const token = parsedCookies[env.cookieName] || socket.handshake.auth?.token;
     const decoded = verifyAdminToken(token);
     if (!decoded) {
       return next(new Error('Unauthorized'));

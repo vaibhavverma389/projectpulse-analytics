@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { apiFetch } from '../api/client';
+import { apiFetch, setFallbackToken, setUnauthorizedHandler } from '../api/client';
 
 const AuthContext = createContext(null);
 
@@ -10,10 +10,11 @@ export function AuthProvider({ children }) {
 
   const checkSession = useCallback(async () => {
     try {
-      const res = await apiFetch('/api/auth/me');
+      const res = await apiFetch('/api/auth/me', { skipUnauthorizedHandler: true });
       setIsAuthenticated(Boolean(res.authenticated));
       setAdmin(res.admin || null);
     } catch {
+      setFallbackToken('');
       setIsAuthenticated(false);
       setAdmin(null);
     } finally {
@@ -22,14 +23,38 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setFallbackToken('');
+      setIsAuthenticated(false);
+      setAdmin(null);
+    });
+    return () => setUnauthorizedHandler(null);
+  }, []);
+
+  useEffect(() => {
     checkSession();
   }, [checkSession]);
 
   const login = async (code, mode = 'totp') => {
+    setFallbackToken('');
     const res = await apiFetch('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ code, mode }),
+      skipUnauthorizedHandler: true,
     });
+
+    // Prefer the HTTP-only cookie; fall back to Bearer token only if the browser blocks cross-site cookies
+    try {
+      await apiFetch('/api/auth/me', {
+        skipAuthHeader: true,
+        skipUnauthorizedHandler: true,
+      });
+    } catch {
+      if (res.token) {
+        setFallbackToken(res.token);
+      }
+    }
+
     setIsAuthenticated(true);
     setAdmin(res.admin || null);
     return res;
@@ -37,8 +62,12 @@ export function AuthProvider({ children }) {
 
   const logout = async () => {
     try {
-      await apiFetch('/api/auth/logout', { method: 'POST' });
+      await apiFetch('/api/auth/logout', {
+        method: 'POST',
+        skipUnauthorizedHandler: true,
+      });
     } finally {
+      setFallbackToken('');
       setIsAuthenticated(false);
       setAdmin(null);
     }
