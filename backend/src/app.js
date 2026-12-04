@@ -7,6 +7,7 @@ const cookieParser = require('cookie-parser');
 const mongoose = require('mongoose');
 
 const env = require('./config/env');
+const { connectDB } = require('./config/db');
 const authRoutes = require('./routes/authRoutes');
 const trackRoutes = require('./routes/trackRoutes');
 const analyticsRoutes = require('./routes/analyticsRoutes');
@@ -64,21 +65,36 @@ function createApp() {
     allowedHeaders: ['Content-Type'],
   });
 
-  const buildHealthPayload = () => ({
-    status: 'ok',
-    service: 'ProjectPulse Backend',
-    mode: env.isServerless ? 'serverless' : 'server',
-    realtime: env.isServerless ? 'polling' : 'websocket',
-    dbConnected: mongoose.connection.readyState === 1,
-    timestamp: new Date().toISOString(),
+  const buildHealthPayload = async () => {
+    let dbError = null;
+    if (env.mongodbUri && mongoose.connection.readyState !== 1) {
+      try {
+        await connectDB();
+      } catch (err) {
+        dbError = err?.message || 'Database connection failed';
+      }
+    } else if (!env.mongodbUri) {
+      dbError = 'MONGODB_URI is not configured';
+    }
+
+    const dbConnected = mongoose.connection.readyState === 1;
+    return {
+      status: 'ok',
+      service: 'ProjectPulse Backend',
+      mode: env.isServerless ? 'serverless' : 'server',
+      realtime: env.isServerless ? 'polling' : 'websocket',
+      dbConnected,
+      ...(dbError && !dbConnected ? { dbError } : {}),
+      timestamp: new Date().toISOString(),
+    };
+  };
+
+  app.get('/', async (_req, res) => {
+    res.json(await buildHealthPayload());
   });
 
-  app.get('/', (_req, res) => {
-    res.json(buildHealthPayload());
-  });
-
-  app.get('/api/health', dashboardCors, (_req, res) => {
-    res.json(buildHealthPayload());
+  app.get('/api/health', dashboardCors, async (_req, res) => {
+    res.json(await buildHealthPayload());
   });
 
   // Common lightweight tracking script

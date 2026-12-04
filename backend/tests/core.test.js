@@ -10,6 +10,7 @@ const { authenticator } = require('otplib');
 process.env.JWT_SECRET = 'test-jwt-secret-key-minimum-32-chars!!';
 process.env.TOTP_ENCRYPTION_KEY = 'test-totp-encryption-key-32-chars!!';
 process.env.DASHBOARD_ORIGINS = 'http://localhost:5173';
+process.env.MONGODB_URI = '';
 
 const { createApp } = require('../src/app');
 

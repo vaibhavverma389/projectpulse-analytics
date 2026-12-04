@@ -27,7 +27,7 @@ async function connectDB() {
     globalCache.connPromise = mongoose
       .connect(env.mongodbUri, {
         maxPoolSize: 10,
-        serverSelectionTimeoutMS: 8000,
+        serverSelectionTimeoutMS: 5000,
       })
       .then(async (mongooseInstance) => {
         if (!globalCache.seeded) {
