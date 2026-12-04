@@ -178,3 +178,35 @@ test('CORS preflight and credential headers work for dashboard auth and analytic
   });
   assert.equal(trackPreflight.status, 204);
 });
+
+test('Vercel serverless entrypoint exports callable Express handler and serves health & tracker', async () => {
+  const serverlessApp = require('../api/index');
+  assert.equal(typeof serverlessApp, 'function');
+
+  const rootRes = await invokeExpressApp(serverlessApp, {
+    method: 'GET',
+    url: '/',
+  });
+  assert.equal(rootRes.status, 200);
+  const rootJson = JSON.parse(rootRes.body);
+  assert.equal(rootJson.status, 'ok');
+
+  const healthRes = await invokeExpressApp(serverlessApp, {
+    method: 'GET',
+    url: '/api/health',
+    headers: { Origin: 'http://localhost:5173' },
+  });
+  assert.equal(healthRes.status, 200);
+  assert.equal(healthRes.headers['access-control-allow-origin'], 'http://localhost:5173');
+  assert.equal(healthRes.headers['access-control-allow-credentials'], 'true');
+  const healthJson = JSON.parse(healthRes.body);
+  assert.equal(healthJson.status, 'ok');
+  assert.ok(['websocket', 'polling'].includes(healthJson.realtime));
+
+  const trackerRes = await invokeExpressApp(serverlessApp, {
+    method: 'GET',
+    url: '/tracker.js',
+  });
+  assert.equal(trackerRes.status, 200);
+  assert.ok(trackerRes.body.includes('ProjectPulse'));
+});

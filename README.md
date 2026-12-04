@@ -162,7 +162,9 @@ window.ProjectPulse?.trackDemo('live_mandi_rates', { crop: 'wheat' });
 2. Create a database user and allow Render outbound access (or `0.0.0.0/0` with strong credentials).
 3. Copy the connection string into `MONGODB_URI`.
 
-### 2. Backend on Render
+### 2. Backend on Render (Persistent Server + WebSockets) or Vercel (Serverless + Polling)
+
+#### Option A: Render (Recommended for live WebSockets)
 1. Create a new **Web Service** on Render pointing to the `backend` root directory.
 2. Build Command: `npm install`
 3. Start Command: `npm start`
@@ -178,6 +180,13 @@ window.ProjectPulse?.trackDemo('live_mandi_rates', { crop: 'wheat' });
    - `COOKIE_SECURE=true`
    - `COOKIE_SAMESITE=none`
 5. Run `npm run setup-admin` once from your local machine pointing to the same `MONGODB_URI` & `TOTP_ENCRYPTION_KEY` (or via Render Shell) so the QR code is never exposed over a public URL.
+
+#### Option B: Vercel Serverless (with Automatic Frontend Polling Fallback)
+1. Import the repository on Vercel and set **Root Directory** to `backend` (uses `backend/vercel.json` and `backend/api/index.js`).
+2. Set the same production environment variables listed above in Vercel Project Settings (`MONGODB_URI`, `JWT_SECRET`, `TOTP_ENCRYPTION_KEY`, `DASHBOARD_ORIGINS`, `TRACKER_ORIGINS`, `COOKIE_SECURE=true`, `COOKIE_SAMESITE=none`).
+3. Ensure MongoDB Atlas **Network Access** allows `0.0.0.0/0` so Vercel Serverless Functions can connect.
+4. Run `npm run setup-admin` once locally against the same `MONGODB_URI` & `TOTP_ENCRYPTION_KEY` to seed the admin TOTP record.
+5. Set `VITE_API_BASE_URL=https://<your-vercel-backend>.vercel.app` on the `frontend` Vercel project. The frontend automatically detects `"realtime": "polling"` from `/api/health` and switches to REST polling.
 
 ### 3. Frontend on Vercel
 1. Import the repository on Vercel and set the Root Directory to `frontend`.
