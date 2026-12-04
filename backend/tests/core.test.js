@@ -180,6 +180,10 @@ test('CORS preflight and credential headers work for dashboard auth and analytic
 });
 
 test('Vercel serverless entrypoint exports callable Express handler and serves health & tracker', async () => {
+  const defaultApp = require('../src/app');
+  assert.equal(typeof defaultApp, 'function');
+  assert.equal(typeof defaultApp.createApp, 'function');
+
   const serverlessApp = require('../api/index');
   assert.equal(typeof serverlessApp, 'function');
 
