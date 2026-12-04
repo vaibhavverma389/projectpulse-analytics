@@ -39,7 +39,11 @@ async function startServer() {
   process.on('SIGTERM', shutdown);
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start ProjectPulse backend:', err);
-  process.exit(1);
-});
+if (require.main === module && !env.isServerless) {
+  startServer().catch((err) => {
+    console.error('Failed to start ProjectPulse backend:', err);
+    process.exit(1);
+  });
+}
+
+module.exports = { startServer };

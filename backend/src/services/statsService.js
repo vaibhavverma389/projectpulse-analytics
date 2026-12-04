@@ -2,6 +2,7 @@ const VisitorSession = require('../models/VisitorSession');
 const VisitorEvent = require('../models/VisitorEvent');
 const { VALID_PROJECT_SLUGS, PROJECTS } = require('../config/projects');
 const env = require('../config/env');
+const { maybeSweepInactiveSessions } = require('./sessionService');
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
@@ -98,6 +99,8 @@ function normalizeLiveStatus(session) {
 }
 
 async function getVisitorsList(projectParam, query = {}) {
+  await maybeSweepInactiveSessions().catch(() => {});
+
   const mergedQuery = { ...query };
   if (projectParam && projectParam !== 'all') {
     mergedQuery.project = projectParam;
@@ -135,6 +138,8 @@ async function getVisitorsList(projectParam, query = {}) {
 }
 
 async function getDashboardStats(query = {}) {
+  await maybeSweepInactiveSessions().catch(() => {});
+
   const baseFilter = buildSessionFilter(query);
   const todayStartUtc = getIstStartOfTodayUtc();
   const activeCutoff = new Date(Date.now() - env.sessionInactivityMs);

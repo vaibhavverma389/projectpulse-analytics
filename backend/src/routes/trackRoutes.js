@@ -1,4 +1,5 @@
 const express = require('express');
+const { ensureDatabase } = require('../config/db');
 const {
   validateProjectParam,
   parseBody,
@@ -21,6 +22,7 @@ router.post(
   trackingLimiter,
   validateProjectParam,
   parseBody(trackSchema),
+  ensureDatabase,
   async (req, res) => {
     try {
       const { session, isNewSession } = await recordTrackVisit(
@@ -49,6 +51,7 @@ router.post(
   trackingLimiter,
   validateProjectParam,
   parseBody(heartbeatSchema),
+  ensureDatabase,
   async (req, res) => {
     try {
       const session = await recordHeartbeat(req.params.project, req.validatedBody);
@@ -76,6 +79,7 @@ router.post(
   trackingLimiter,
   validateProjectParam,
   parseBody(eventSchema),
+  ensureDatabase,
   async (req, res) => {
     try {
       const result = await recordVisitorEvent(req.params.project, req.validatedBody);

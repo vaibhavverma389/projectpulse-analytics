@@ -1,6 +1,40 @@
-const geoip = require('geoip-lite');
 const env = require('../config/env');
 const { getIpVersion, isPrivateOrLoopbackIp, maskIp } = require('./ipService');
+
+let cachedGeoipModule;
+let geoipLoadAttempted = false;
+
+function getGeoIpLookup() {
+  if (env.isServerless) return null;
+  if (!geoipLoadAttempted) {
+    geoipLoadAttempted = true;
+    try {
+      cachedGeoipModule = require('geoip-lite');
+    } catch (err) {
+      console.warn('[GeoIP] Local geoip-lite database unavailable:', err.message);
+      cachedGeoipModule = null;
+    }
+  }
+  return cachedGeoipModule;
+}
+
+function decodeHeaderValue(raw) {
+  if (!raw || typeof raw !== 'string') return '';
+  try {
+    return decodeURIComponent(raw).trim();
+  } catch {
+    return raw.trim();
+  }
+}
+
+function extractVercelGeo(headers = {}) {
+  const country = decodeHeaderValue(headers['x-vercel-ip-country']);
+  const region = decodeHeaderValue(headers['x-vercel-ip-country-region']);
+  const city = decodeHeaderValue(headers['x-vercel-ip-city']);
+  const timezone = decodeHeaderValue(headers['x-vercel-ip-timezone']);
+  if (!country && !region && !city && !timezone) return null;
+  return { country, region, city, timezone };
+}
 
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 const MAX_CACHE_ENTRIES = 5000;
@@ -117,7 +151,7 @@ async function fetchIpinfo(ip) {
   }
 }
 
-async function lookupNetworkInfo(ip) {
+async function lookupNetworkInfo(ip, headers = {}) {
   const ipVersion = getIpVersion(ip);
   const maskedIp = maskIp(ip);
 
@@ -143,7 +177,9 @@ async function lookupNetworkInfo(ip) {
     return cached;
   }
 
-  const geoLocal = geoip.lookup(ip) || null;
+  const geoip = getGeoIpLookup();
+  const geoLocal = geoip ? geoip.lookup(ip) || null : null;
+  const vercelGeo = extractVercelGeo(headers);
   const ipinfo = await fetchIpinfo(ip);
 
   const parsedOrg = parseAsnAndOrg(ipinfo?.org || ipinfo?.asn?.name || '');
@@ -152,10 +188,10 @@ async function lookupNetworkInfo(ip) {
   const asn = ipinfo?.asn?.asn || parsedOrg.asn || 'Unknown';
   const asnOrg = ipinfo?.asn?.name || parsedOrg.asnOrg || 'Unknown';
 
-  const country = ipinfo?.country || geoLocal?.country || 'Unknown';
-  const state = ipinfo?.region || geoLocal?.region || 'Unknown';
-  const city = ipinfo?.city || geoLocal?.city || 'Unknown';
-  const timezone = ipinfo?.timezone || geoLocal?.timezone || 'Unknown';
+  const country = ipinfo?.country || vercelGeo?.country || geoLocal?.country || 'Unknown';
+  const state = ipinfo?.region || vercelGeo?.region || geoLocal?.region || 'Unknown';
+  const city = ipinfo?.city || vercelGeo?.city || geoLocal?.city || 'Unknown';
+  const timezone = ipinfo?.timezone || vercelGeo?.timezone || geoLocal?.timezone || 'Unknown';
 
   const heuristics = inferNetworkFlags(org, isp);
   const isVpnOrProxy = Boolean(

@@ -1,6 +1,7 @@
 const express = require('express');
 const Admin = require('../models/Admin');
 const env = require('../config/env');
+const { ensureDatabase } = require('../config/db');
 const {
   decryptSecret,
   hashValue,
@@ -20,7 +21,7 @@ const router = express.Router();
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_DURATION_MS = 5 * 60 * 1000;
 
-router.post('/login', loginLimiter, parseBody(loginSchema), async (req, res) => {
+router.post('/login', loginLimiter, parseBody(loginSchema), ensureDatabase, async (req, res) => {
   try {
     const { code, mode } = req.validatedBody;
 
@@ -129,7 +130,7 @@ router.post('/logout', (req, res) => {
   return res.json({ authenticated: false, message: 'Logged out' });
 });
 
-router.get('/me', requireAdminAuth, async (req, res) => {
+router.get('/me', requireAdminAuth, ensureDatabase, async (req, res) => {
   const admin = await Admin.findOne({ singletonKey: 'primary_admin' })
     .select('label lastLoginAt')
     .lean();

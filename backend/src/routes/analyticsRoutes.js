@@ -1,4 +1,5 @@
 const express = require('express');
+const { ensureDatabase } = require('../config/db');
 const { requireAdminAuth } = require('../middleware/auth');
 const { apiLimiter } = require('../middleware/rateLimit');
 const { isValidProjectSlug } = require('../config/projects');
@@ -10,7 +11,7 @@ const {
 
 const router = express.Router();
 
-router.get('/visitors/:project', requireAdminAuth, apiLimiter, async (req, res) => {
+router.get('/visitors/:project', requireAdminAuth, apiLimiter, ensureDatabase, async (req, res) => {
   try {
     const { project } = req.params;
     if (project !== 'all' && !isValidProjectSlug(project)) {
@@ -25,7 +26,7 @@ router.get('/visitors/:project', requireAdminAuth, apiLimiter, async (req, res) 
   }
 });
 
-router.get('/stats', requireAdminAuth, apiLimiter, async (req, res) => {
+router.get('/stats', requireAdminAuth, apiLimiter, ensureDatabase, async (req, res) => {
   try {
     const data = await getDashboardStats(req.query);
     return res.json(data);
@@ -35,7 +36,7 @@ router.get('/stats', requireAdminAuth, apiLimiter, async (req, res) => {
   }
 });
 
-router.get('/sessions/:id', requireAdminAuth, apiLimiter, async (req, res) => {
+router.get('/sessions/:id', requireAdminAuth, apiLimiter, ensureDatabase, async (req, res) => {
   try {
     const data = await getSessionDetail(req.params.id);
     if (!data) {

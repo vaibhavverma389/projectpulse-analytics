@@ -1,8 +1,10 @@
+const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
+const mongoose = require('mongoose');
 
 const env = require('./config/env');
 const authRoutes = require('./routes/authRoutes');
@@ -62,20 +64,34 @@ function createApp() {
     allowedHeaders: ['Content-Type'],
   });
 
-  app.get('/api/health', (_req, res) => {
-    res.json({
-      status: 'ok',
-      service: 'ProjectPulse Backend',
-      timestamp: new Date().toISOString(),
-    });
+  const buildHealthPayload = () => ({
+    status: 'ok',
+    service: 'ProjectPulse Backend',
+    mode: env.isServerless ? 'serverless' : 'server',
+    realtime: env.isServerless ? 'polling' : 'websocket',
+    dbConnected: mongoose.connection.readyState === 1,
+    timestamp: new Date().toISOString(),
+  });
+
+  app.get('/', (_req, res) => {
+    res.json(buildHealthPayload());
+  });
+
+  app.get('/api/health', dashboardCors, (_req, res) => {
+    res.json(buildHealthPayload());
   });
 
   // Common lightweight tracking script
   app.get('/tracker.js', trackerCors, (_req, res) => {
+    const candidatePaths = [
+      path.join(__dirname, 'public', 'tracker.js'),
+      path.join(process.cwd(), 'src', 'public', 'tracker.js'),
+    ];
+    const trackerFilePath = candidatePaths.find((p) => fs.existsSync(p)) || candidatePaths[0];
     res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=300');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-    res.sendFile(path.join(__dirname, 'public', 'tracker.js'));
+    res.sendFile(trackerFilePath);
   });
 
   // Protected admin authentication & analytics APIs

@@ -43,6 +43,22 @@ async function sweepInactiveSessions() {
   return staleSessions;
 }
 
+let lastServerlessSweepAt = 0;
+const SERVERLESS_SWEEP_INTERVAL_MS = 30 * 1000;
+
+/**
+ * Throttled session sweep for serverless environments where setInterval cannot run continuously.
+ */
+async function maybeSweepInactiveSessions() {
+  if (!env.isServerless) return [];
+  const now = Date.now();
+  if (now - lastServerlessSweepAt < SERVERLESS_SWEEP_INTERVAL_MS) {
+    return [];
+  }
+  lastServerlessSweepAt = now;
+  return sweepInactiveSessions();
+}
+
 async function recordTrackVisit(req, projectSlug, payload) {
   const project = getProjectMeta(projectSlug);
   if (!project) {
@@ -60,7 +76,7 @@ async function recordTrackVisit(req, projectSlug, payload) {
     : 'unknown';
 
   const clientIp = extractClientIp(req);
-  const networkBase = await lookupNetworkInfo(clientIp);
+  const networkBase = await lookupNetworkInfo(clientIp, req.headers);
   const uaResult = parseDeviceInfo(req.headers['user-agent'], {
     screenResolution: payload.screenResolution,
     viewportSize: payload.viewportSize,
@@ -302,6 +318,7 @@ async function recordVisitorEvent(projectSlug, payload) {
 
 module.exports = {
   sweepInactiveSessions,
+  maybeSweepInactiveSessions,
   recordTrackVisit,
   recordHeartbeat,
   recordVisitorEvent,
