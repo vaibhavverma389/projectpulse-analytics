@@ -62,11 +62,13 @@ async function seedDefaultProjects() {
     updateOne: {
       filter: { slug: proj.slug },
       update: {
-        $setOnInsert: {
-          slug: proj.slug,
+        $set: {
           name: proj.name,
           shortName: proj.shortName,
           description: proj.description,
+        },
+        $setOnInsert: {
+          slug: proj.slug,
           isActive: true,
         },
       },

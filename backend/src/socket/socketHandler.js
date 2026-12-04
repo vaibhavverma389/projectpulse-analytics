@@ -1,4 +1,5 @@
 const { sweepInactiveSessions } = require('../services/sessionService');
+const { isValidProjectSlug } = require('../config/projects');
 
 let ioInstance = null;
 let sweepInterval = null;
@@ -10,7 +11,7 @@ function initSocket(io) {
     socket.join('admins');
 
     socket.on('subscribe:project', (projectSlug) => {
-      if (['all', 'mandi', 'bus', 'student'].includes(projectSlug)) {
+      if (projectSlug === 'all' || isValidProjectSlug(projectSlug)) {
         socket.join(`project:${projectSlug}`);
       }
     });

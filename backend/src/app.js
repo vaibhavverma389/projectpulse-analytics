@@ -8,6 +8,7 @@ const mongoose = require('mongoose');
 
 const env = require('./config/env');
 const { connectDB } = require('./config/db');
+const { PROJECT_ORIGINS } = require('./config/projects');
 const authRoutes = require('./routes/authRoutes');
 const trackRoutes = require('./routes/trackRoutes');
 const analyticsRoutes = require('./routes/analyticsRoutes');
@@ -54,7 +55,8 @@ function createApp() {
       }
       if (
         env.trackerOrigins.includes(normalized) ||
-        env.dashboardOrigins.includes(normalized)
+        env.dashboardOrigins.includes(normalized) ||
+        PROJECT_ORIGINS.includes(normalized)
       ) {
         return callback(null, true);
       }

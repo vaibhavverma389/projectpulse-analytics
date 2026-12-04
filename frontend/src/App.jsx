@@ -4,6 +4,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import DashboardPage from './pages/DashboardPage';
 import LiveVisitorsPage from './pages/LiveVisitorsPage';
 import LoginPage from './pages/LoginPage';
+import { PROJECTS_LIST } from './utils/formatters';
 
 export default function App() {
   return (
@@ -19,30 +20,17 @@ export default function App() {
               </ProtectedRoute>
             }
           />
-          <Route
-            path="/mandi"
-            element={
-              <ProtectedRoute>
-                <DashboardPage projectSlug="mandi" />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/bus"
-            element={
-              <ProtectedRoute>
-                <DashboardPage projectSlug="bus" />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/student"
-            element={
-              <ProtectedRoute>
-                <DashboardPage projectSlug="student" />
-              </ProtectedRoute>
-            }
-          />
+          {PROJECTS_LIST.map((project) => (
+            <Route
+              key={project.slug}
+              path={`/${project.slug}`}
+              element={
+                <ProtectedRoute>
+                  <DashboardPage projectSlug={project.slug} />
+                </ProtectedRoute>
+              }
+            />
+          ))}
           <Route
             path="/live"
             element={

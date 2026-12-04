@@ -60,9 +60,59 @@ export function safeText(val, fallback = 'Unknown') {
   return String(val);
 }
 
+export const PROJECTS_LIST = [
+  {
+    slug: 'mandi',
+    name: 'Digital Mandi',
+    shortName: 'Digital Mandi',
+    url: 'https://digital-mandi-vaibhav.vercel.app',
+    badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+  },
+  {
+    slug: 'bus',
+    name: 'Smart Bus Booking System',
+    shortName: 'Smart Bus Booking',
+    url: 'https://bus-bookings-project.vercel.app',
+    badgeClass: 'bg-blue-500/15 text-blue-300 border-blue-500/30',
+  },
+  {
+    slug: 'studifyo',
+    name: 'Studifyo',
+    shortName: 'Studifyo',
+    url: 'https://studifyo.vercel.app/dashboard',
+    badgeClass: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30',
+  },
+  {
+    slug: 'linkshortner',
+    name: 'Link Shortener',
+    shortName: 'Link Shortener',
+    url: 'https://linkshortner-vaibhav.vercel.app',
+    badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+  },
+  {
+    slug: 'student',
+    name: 'Student Management System',
+    shortName: 'Student Management',
+    url: 'https://student-management-system-vaibhav.vercel.app/students',
+    badgeClass: 'bg-violet-500/15 text-violet-300 border-violet-500/30',
+  },
+  {
+    slug: 'ecommerce',
+    name: 'E-Commerce Sales Analytics',
+    shortName: 'E-Commerce Analytics',
+    url: 'https://ecommerce-sales-analytics-dashboard-ten.vercel.app',
+    badgeClass: 'bg-pink-500/15 text-pink-300 border-pink-500/30',
+  },
+  {
+    slug: 'portfolio',
+    name: 'Developer Portfolio',
+    shortName: 'Portfolio',
+    url: 'https://vaibhav-verma-portfolio.netlify.app',
+    badgeClass: 'bg-orange-500/15 text-orange-300 border-orange-500/30',
+  },
+];
+
 export const PROJECT_META = {
   all: { slug: 'all', name: 'All Projects', badgeClass: 'bg-slate-800 text-slate-200 border-slate-700' },
-  mandi: { slug: 'mandi', name: 'Digital Mandi', badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
-  bus: { slug: 'bus', name: 'Smart Bus Booking System', badgeClass: 'bg-blue-500/15 text-blue-300 border-blue-500/30' },
-  student: { slug: 'student', name: 'Secure Student Portal', badgeClass: 'bg-violet-500/15 text-violet-300 border-violet-500/30' },
+  ...Object.fromEntries(PROJECTS_LIST.map((project) => [project.slug, project])),
 };

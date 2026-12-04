@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { VALID_PROJECT_SLUGS } = require('../config/projects');
 
 const projectSchema = new mongoose.Schema(
   {
@@ -6,7 +7,7 @@ const projectSchema = new mongoose.Schema(
       type: String,
       required: true,
       unique: true,
-      enum: ['mandi', 'bus', 'student'],
+      enum: VALID_PROJECT_SLUGS,
       index: true,
     },
     name: {

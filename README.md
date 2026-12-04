@@ -1,10 +1,14 @@
 # ProjectPulse — Centralized Visitor Tracker
 
-A lightweight, privacy-conscious MERN Stack visitor analytics platform built to monitor three existing web applications from one unified dashboard:
+A lightweight, privacy-conscious MERN Stack visitor analytics platform built to monitor seven web applications from one unified dashboard:
 
-- **Digital Mandi** (`mandi`)
-- **Smart Bus Booking System** (`bus`)
-- **Secure Student Portal** (`student`)
+- **Digital Mandi** (`mandi`) — `https://digital-mandi-vaibhav.vercel.app/`
+- **Smart Bus Booking System** (`bus`) — `https://bus-bookings-project.vercel.app/`
+- **Studifyo** (`studifyo`) — `https://studifyo.vercel.app/dashboard`
+- **Link Shortener** (`linkshortner`) — `https://linkshortner-vaibhav.vercel.app/`
+- **Student Management System** (`student`) — `https://student-management-system-vaibhav.vercel.app/students`
+- **E-Commerce Sales Analytics** (`ecommerce`) — `https://ecommerce-sales-analytics-dashboard-ten.vercel.app/`
+- **Developer Portfolio** (`portfolio`) — `https://vaibhav-verma-portfolio.netlify.app/`
 
 ---
 
@@ -127,17 +131,33 @@ Open `http://localhost:5173/login` and enter the 6-digit code from Google Authen
 
 Only add one `<script>` tag to the frontend HTML of each existing application (no backend edits needed). Replace `https://your-backend-domain.com` with your deployed Render backend URL:
 
-- **Digital Mandi**:
+- **Digital Mandi** (`https://digital-mandi-vaibhav.vercel.app/`):
   ```html
-  <script src="https://your-backend-domain.com/tracker.js" data-project="mandi" defer></script>
+  <script src="https://backend-flax-sigma-33.vercel.app/tracker.js" data-project="mandi" defer></script>
   ```
-- **Smart Bus Booking System**:
+- **Smart Bus Booking System** (`https://bus-bookings-project.vercel.app/`):
   ```html
-  <script src="https://your-backend-domain.com/tracker.js" data-project="bus" defer></script>
+  <script src="https://backend-flax-sigma-33.vercel.app/tracker.js" data-project="bus" defer></script>
   ```
-- **Secure Student Portal**:
+- **Studifyo** (`https://studifyo.vercel.app/dashboard`):
   ```html
-  <script src="https://your-backend-domain.com/tracker.js" data-project="student" defer></script>
+  <script src="https://backend-flax-sigma-33.vercel.app/tracker.js" data-project="studifyo" defer></script>
+  ```
+- **Link Shortener** (`https://linkshortner-vaibhav.vercel.app/`):
+  ```html
+  <script src="https://backend-flax-sigma-33.vercel.app/tracker.js" data-project="linkshortner" defer></script>
+  ```
+- **Student Management System** (`https://student-management-system-vaibhav.vercel.app/students`):
+  ```html
+  <script src="https://backend-flax-sigma-33.vercel.app/tracker.js" data-project="student" defer></script>
+  ```
+- **E-Commerce Sales Analytics** (`https://ecommerce-sales-analytics-dashboard-ten.vercel.app/`):
+  ```html
+  <script src="https://backend-flax-sigma-33.vercel.app/tracker.js" data-project="ecommerce" defer></script>
+  ```
+- **Developer Portfolio** (`https://vaibhav-verma-portfolio.netlify.app/`):
+  ```html
+  <script src="https://backend-flax-sigma-33.vercel.app/tracker.js" data-project="portfolio" defer></script>
   ```
 
 ### Tracking Approved Clicks & Demo Events (Optional)

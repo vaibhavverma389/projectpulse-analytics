@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { VALID_PROJECT_SLUGS } = require('../config/projects');
 
 const THIRTY_DAYS_SECONDS = 30 * 24 * 60 * 60;
 
@@ -12,7 +13,7 @@ const visitorEventSchema = new mongoose.Schema(
     projectSlug: {
       type: String,
       required: true,
-      enum: ['mandi', 'bus', 'student'],
+      enum: VALID_PROJECT_SLUGS,
     },
     projectName: {
       type: String,

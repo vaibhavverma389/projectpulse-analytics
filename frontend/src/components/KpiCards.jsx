@@ -64,7 +64,7 @@ export default function KpiCards({ kpis, projectWise, showProjectBreakdown }) {
       </div>
 
       {showProjectBreakdown && Array.isArray(projectWise) && projectWise.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {projectWise.map((proj) => (
             <div
               key={proj.slug}

@@ -4,19 +4,43 @@
   try {
     var currentScript =
       document.currentScript ||
-      document.querySelector('script[data-project][src*="tracker.js"]');
+      document.querySelector('script[src*="tracker.js"]');
 
     if (!currentScript) return;
 
-    var project = (currentScript.getAttribute('data-project') || '').trim().toLowerCase();
-    var validProjects = { mandi: true, bus: true, student: true };
+    var hostToProject = {
+      'digital-mandi-vaibhav.vercel.app': 'mandi',
+      'bus-bookings-project.vercel.app': 'bus',
+      'studifyo.vercel.app': 'studifyo',
+      'linkshortner-vaibhav.vercel.app': 'linkshortner',
+      'student-management-system-vaibhav.vercel.app': 'student',
+      'ecommerce-sales-analytics-dashboard-ten.vercel.app': 'ecommerce',
+      'vaibhav-verma-portfolio.netlify.app': 'portfolio',
+    };
+
+    var project = (
+      currentScript.getAttribute('data-project') ||
+      hostToProject[window.location.hostname] ||
+      ''
+    )
+      .trim()
+      .toLowerCase();
+    var validProjects = {
+      mandi: true,
+      bus: true,
+      studifyo: true,
+      linkshortner: true,
+      student: true,
+      ecommerce: true,
+      portfolio: true,
+    };
     if (!validProjects[project]) return;
 
-    var apiOrigin = '';
+    var apiOrigin = 'https://backend-flax-sigma-33.vercel.app';
     try {
-      apiOrigin = new URL(currentScript.src, window.location.href).origin;
+      apiOrigin = new URL(currentScript.src, window.location.href).origin || apiOrigin;
     } catch (_e) {
-      return;
+      // Keep default backend origin
     }
 
     var OPT_OUT_KEY = 'projectpulse_opt_out';

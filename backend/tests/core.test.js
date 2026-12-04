@@ -14,6 +14,7 @@ process.env.MONGODB_URI = '';
 
 const { createApp } = require('../src/app');
 const { signAdminToken, requireAdminAuth } = require('../src/middleware/auth');
+const { VALID_PROJECT_SLUGS, PROJECT_ORIGINS, isValidProjectSlug } = require('../src/config/projects');
 
 const { maskIp, getIpVersion, isPrivateOrLoopbackIp } = require('../src/services/ipService');
 const {
@@ -174,7 +175,7 @@ test('CORS preflight and credential headers work for dashboard auth and analytic
     method: 'OPTIONS',
     url: '/api/track/mandi',
     headers: {
-      Origin: 'https://digital-mandi.example.com',
+      Origin: 'https://digital-mandi-vaibhav.vercel.app',
       'Access-Control-Request-Method': 'POST',
     },
   });
@@ -242,4 +243,43 @@ test('requireAdminAuth accepts both HTTP-only cookie and Bearer Authorization fa
   });
   assert.equal(nextCalled, true);
   assert.equal(reqWithBearer.admin.sub, 'primary_admin');
+});
+
+test('All 7 project slugs and production origins are registered and allowed by tracker CORS', async () => {
+  const expectedSlugs = [
+    'mandi',
+    'bus',
+    'studifyo',
+    'linkshortner',
+    'student',
+    'ecommerce',
+    'portfolio',
+  ];
+  assert.deepEqual(VALID_PROJECT_SLUGS, expectedSlugs);
+  for (const slug of expectedSlugs) {
+    assert.equal(isValidProjectSlug(slug), true);
+  }
+  assert.equal(PROJECT_ORIGINS.length, 7);
+
+  const trackerSource = fs.readFileSync(
+    path.join(__dirname, '../src/public/tracker.js'),
+    'utf8'
+  );
+  for (const slug of expectedSlugs) {
+    assert.ok(trackerSource.includes(`${slug}: true`), `tracker.js missing ${slug}`);
+  }
+
+  const app = createApp();
+  for (const origin of PROJECT_ORIGINS) {
+    const preflight = await invokeExpressApp(app, {
+      method: 'OPTIONS',
+      url: '/api/track/portfolio',
+      headers: {
+        Origin: origin,
+        'Access-Control-Request-Method': 'POST',
+      },
+    });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers['access-control-allow-origin'], origin);
+  }
 });

@@ -1,4 +1,5 @@
 import { RefreshCw, RotateCcw, Search } from 'lucide-react';
+import { PROJECTS_LIST } from '../utils/formatters';
 
 export default function FiltersBar({
   filters,
@@ -37,9 +38,11 @@ export default function FiltersBar({
             className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-sm text-slate-100 focus:outline-none focus:border-emerald-500/60"
           >
             <option value="all">All Projects</option>
-            <option value="mandi">Digital Mandi</option>
-            <option value="bus">Smart Bus Booking</option>
-            <option value="student">Secure Student Portal</option>
+            {PROJECTS_LIST.map((project) => (
+              <option key={project.slug} value={project.slug}>
+                {project.shortName}
+              </option>
+            ))}
           </select>
         )}
 

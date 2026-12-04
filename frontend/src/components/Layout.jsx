@@ -2,22 +2,39 @@ import { useEffect, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   Activity,
+  BookOpen,
+  Briefcase,
   Bus,
   GraduationCap,
   LayoutDashboard,
+  Link2,
   LogOut,
   Menu,
   Radio,
+  ShoppingBag,
   Sprout,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { PROJECTS_LIST } from '../utils/formatters';
+
+const PROJECT_ICONS = {
+  mandi: Sprout,
+  bus: Bus,
+  studifyo: BookOpen,
+  linkshortner: Link2,
+  student: GraduationCap,
+  ecommerce: ShoppingBag,
+  portfolio: Briefcase,
+};
 
 const NAV_ITEMS = [
   { to: '/', label: 'All Projects', icon: LayoutDashboard, end: true },
-  { to: '/mandi', label: 'Digital Mandi', icon: Sprout },
-  { to: '/bus', label: 'Smart Bus Booking', icon: Bus },
-  { to: '/student', label: 'Secure Student Portal', icon: GraduationCap },
+  ...PROJECTS_LIST.map((project) => ({
+    to: `/${project.slug}`,
+    label: project.shortName,
+    icon: PROJECT_ICONS[project.slug] || Activity,
+  })),
   { to: '/live', label: 'Live Visitors', icon: Radio },
 ];
 
