@@ -1,6 +1,10 @@
 import { io } from 'socket.io-client';
 
-export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000').replace(/\/$/, '');
+const DEFAULT_BACKEND_URL = import.meta.env.DEV
+  ? 'http://localhost:5000'
+  : 'https://backend-flax-sigma-33.vercel.app';
+
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || DEFAULT_BACKEND_URL).replace(/\/$/, '');
 
 const FALLBACK_TOKEN_KEY = 'pp_session_token';
 let unauthorizedHandler = null;

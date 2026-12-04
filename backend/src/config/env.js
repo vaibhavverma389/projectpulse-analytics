@@ -1,4 +1,5 @@
 const dotenv = require('dotenv');
+const { PROJECT_ORIGINS } = require('./projects');
 
 dotenv.config();
 
@@ -23,7 +24,9 @@ const env = {
   ipinfoToken: process.env.IPINFO_TOKEN || '',
   trustProxy: process.env.TRUST_PROXY || '1',
   dashboardOrigins: parseOrigins(process.env.DASHBOARD_ORIGINS || 'http://localhost:5173'),
-  trackerOrigins: parseOrigins(process.env.TRACKER_ORIGINS || ''),
+  trackerOrigins: [
+    ...new Set([...PROJECT_ORIGINS, ...parseOrigins(process.env.TRACKER_ORIGINS || '')]),
+  ],
   cookieName: process.env.COOKIE_NAME || 'pp_admin_token',
   cookieSecure: process.env.COOKIE_SECURE
     ? process.env.COOKIE_SECURE === 'true'
