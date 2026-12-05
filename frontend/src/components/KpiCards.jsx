@@ -1,7 +1,9 @@
-import { Activity, Clock, Eye, Radio, Users, Calendar } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Activity, ArrowUpRight, Clock, Eye, Radio, Users, Calendar } from 'lucide-react';
 import { formatDuration } from '../utils/formatters';
 
 export default function KpiCards({ kpis, projectWise, showProjectBreakdown }) {
+  const navigate = useNavigate();
   const cards = [
     {
       label: 'Total Visitors',
@@ -91,9 +93,11 @@ export default function KpiCards({ kpis, projectWise, showProjectBreakdown }) {
       {showProjectBreakdown && Array.isArray(projectWise) && projectWise.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {projectWise.map((proj) => (
-            <div
+            <button
               key={proj.slug}
-              className="rounded-xl bg-slate-900/60 border border-slate-800/80 p-4 flex items-center justify-between gap-4"
+              type="button"
+              onClick={() => navigate(`/${proj.slug}`)}
+              className="text-left rounded-xl bg-slate-900/60 hover:bg-slate-900 border border-slate-800/80 hover:border-slate-700 p-4 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
             >
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
@@ -101,7 +105,10 @@ export default function KpiCards({ kpis, projectWise, showProjectBreakdown }) {
                     className="h-2.5 w-2.5 rounded-full shrink-0"
                     style={{ backgroundColor: proj.accentColor }}
                   />
-                  <h3 className="text-sm font-medium text-slate-200 truncate">{proj.name}</h3>
+                  <h3 className="text-sm font-medium text-slate-200 group-hover:text-white truncate transition-colors">
+                    {proj.name}
+                  </h3>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-slate-500 group-hover:text-emerald-400 shrink-0 transition-colors" />
                 </div>
                 <div className="flex items-center gap-4 mt-2 text-xs text-slate-400">
                   <span>
@@ -121,7 +128,7 @@ export default function KpiCards({ kpis, projectWise, showProjectBreakdown }) {
                   {proj.active} live
                 </span>
               </div>
-            </div>
+            </button>
           ))}
         </div>
       )}

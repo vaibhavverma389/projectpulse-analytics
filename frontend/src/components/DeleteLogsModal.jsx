@@ -1,17 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Trash2, X } from 'lucide-react';
 import { apiFetch } from '../api/client';
-import { PROJECTS_LIST } from '../utils/formatters';
-
-function getIstDateInputValue(offsetDays = 0) {
-  const target = new Date(Date.now() + offsetDays * 24 * 60 * 60 * 1000);
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(target);
-}
+import { getIstDateInputValue, PROJECTS_LIST } from '../utils/formatters';
 
 export default function DeleteLogsModal({
   open,

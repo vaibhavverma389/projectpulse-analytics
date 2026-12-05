@@ -1,5 +1,14 @@
 import { useState } from 'react';
-import { BarChart3, Compass, FileText, Globe2, MonitorSmartphone, Network } from 'lucide-react';
+import {
+  BarChart3,
+  Clock3,
+  Compass,
+  FileText,
+  Globe2,
+  MonitorSmartphone,
+  MousePointerClick,
+  Network,
+} from 'lucide-react';
 import { formatIstShortDate } from '../utils/formatters';
 
 export default function ChartsSection({
@@ -10,6 +19,8 @@ export default function ChartsSection({
   deviceBreakdown = [],
   browserBreakdown = [],
   referrerBreakdown = [],
+  hourlyTraffic = [],
+  topEvents = [],
   onSelectIsp,
   onSelectLocation,
 }) {
@@ -21,6 +32,7 @@ export default function ChartsSection({
   );
   const maxIsp = Math.max(1, ...ispDistribution.map((d) => d.count || 0));
   const maxLocation = Math.max(1, ...locationDistribution.map((d) => d.count || 0));
+  const maxHourly = Math.max(1, ...hourlyTraffic.map((h) => h.visitors || 0));
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
@@ -266,6 +278,91 @@ export default function ChartsSection({
                   {ref.source}
                 </span>
                 <span className="font-mono text-pink-300 shrink-0">{ref.count}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Peak Hours (IST) */}
+      <div className="xl:col-span-6 rounded-xl bg-slate-900/80 border border-slate-800/80 p-5 flex flex-col">
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2">
+            <Clock3 className="h-4 w-4 text-cyan-400" />
+            <h2 className="text-sm font-semibold text-white">Peak Hours (IST 24h)</h2>
+          </div>
+          <span className="text-[11px] text-slate-400">Sessions by hour of day</span>
+        </div>
+
+        {hourlyTraffic.every((h) => (h.visitors || 0) === 0) ? (
+          <div className="flex-1 min-h-[120px] flex items-center justify-center text-sm text-slate-500">
+            No hourly traffic data yet.
+          </div>
+        ) : (
+          <div className="h-32 flex items-end gap-1 pt-2 border-b border-slate-800 pb-1">
+            {hourlyTraffic.map((slot) => {
+              const barHeight =
+                slot.visitors > 0 ? Math.max(8, Math.round((slot.visitors / maxHourly) * 100)) : 2;
+              return (
+                <div
+                  key={slot.hour}
+                  className="flex-1 h-full flex flex-col justify-end items-center group"
+                  title={`${slot.label} IST: ${slot.visitors} visitors, ${slot.pageViews} views`}
+                >
+                  <div
+                    className={`w-full rounded-t transition-all ${
+                      slot.visitors > 0
+                        ? 'bg-cyan-500/75 group-hover:bg-cyan-400'
+                        : 'bg-slate-800/60'
+                    }`}
+                    style={{ height: `${barHeight}%` }}
+                  />
+                  {slot.hour % 4 === 0 && (
+                    <span className="text-[9px] text-slate-500 mt-1">{slot.hour}h</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Top Click & Demo Events */}
+      <div className="xl:col-span-6 rounded-xl bg-slate-900/80 border border-slate-800/80 p-5 flex flex-col">
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2">
+            <MousePointerClick className="h-4 w-4 text-emerald-400" />
+            <h2 className="text-sm font-semibold text-white">Top Clicks &amp; Demo Events</h2>
+          </div>
+          <span className="text-[11px] text-slate-400">data-pulse-click / demo</span>
+        </div>
+
+        {topEvents.length === 0 ? (
+          <div className="flex-1 min-h-[120px] flex items-center justify-center text-sm text-slate-500 text-center px-4">
+            No click or demo events yet. Add data-pulse-click or data-pulse-demo to UI buttons.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {topEvents.map((ev) => (
+              <div
+                key={`${ev.eventType}-${ev.eventName}`}
+                className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-950/70 border border-slate-800/80 text-xs"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className={`uppercase text-[10px] font-semibold px-1.5 py-0.5 rounded shrink-0 ${
+                      ev.eventType === 'demo'
+                        ? 'bg-violet-500/15 text-violet-300'
+                        : 'bg-emerald-500/15 text-emerald-300'
+                    }`}
+                  >
+                    {ev.eventType}
+                  </span>
+                  <span className="text-slate-200 truncate" title={ev.eventName}>
+                    {ev.eventName}
+                  </span>
+                </div>
+                <span className="font-mono text-slate-300 shrink-0">{ev.count}</span>
               </div>
             ))}
           </div>

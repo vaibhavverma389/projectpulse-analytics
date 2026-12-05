@@ -44,6 +44,16 @@ export function formatIstShortDate(yyyyMmDd) {
   }).format(dt);
 }
 
+export function getIstDateInputValue(offsetDays = 0) {
+  const target = new Date(Date.now() + offsetDays * 24 * 60 * 60 * 1000);
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(target);
+}
+
 export function formatDuration(totalSeconds) {
   const sec = Math.max(0, Math.round(Number(totalSeconds) || 0));
   if (sec < 60) return `${sec}s`;

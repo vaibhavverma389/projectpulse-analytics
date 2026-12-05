@@ -54,18 +54,31 @@ export default function LiveVisitorsPage() {
     if (!silent) setLoading(true);
     try {
       const targetProject = filters.project || 'all';
-      const [statsRes, visitorsRes] = await Promise.all([
+      const [statsRes, visitorsRes, activityRes] = await Promise.all([
         apiFetch(`/api/stats?${queryString}`),
         apiFetch(`/api/visitors/${targetProject}?${queryString}`),
+        apiFetch(`/api/activity?${queryString}&limit=8`).catch(() => ({ events: [] })),
       ]);
       setStats(statsRes);
       setVisitors(visitorsRes.visitors || []);
       setPagination(visitorsRes.pagination || { page: 1, totalPages: 1, total: 0 });
       setFacets(visitorsRes.facets || { locations: [], isps: [] });
+      if (Array.isArray(activityRes?.events) && activityRes.events.length > 0) {
+        setLiveFeed((prev) => {
+          const mapped = activityRes.events.map((ev) => ({
+            id: ev.id,
+            type: ev.eventType,
+            projectName: ev.projectName || PROJECT_META[ev.projectSlug]?.name || ev.projectSlug,
+            detail: `${ev.eventName} • ${ev.page}`,
+            time: ev.timestamp,
+          }));
+          return prev.length > 0 && realtimeStatus === 'live' ? prev : mapped;
+        });
+      }
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [filters.project, queryString]);
+  }, [filters.project, queryString, realtimeStatus]);
 
   useEffect(() => {
     fetchLive();

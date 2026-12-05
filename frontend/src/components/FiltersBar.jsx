@@ -1,5 +1,5 @@
 import { Download, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react';
-import { PROJECTS_LIST } from '../utils/formatters';
+import { getIstDateInputValue, PROJECTS_LIST } from '../utils/formatters';
 
 export default function FiltersBar({
   filters,
@@ -16,6 +16,16 @@ export default function FiltersBar({
 }) {
   const updateField = (key, value) => {
     onChange({ ...filters, [key]: value, page: 1 });
+  };
+
+  const applyQuickRange = (daysBack) => {
+    if (daysBack === null) {
+      onChange({ ...filters, dateFrom: '', dateTo: '', page: 1 });
+      return;
+    }
+    const today = getIstDateInputValue(0);
+    const start = daysBack === 0 ? today : getIstDateInputValue(-daysBack);
+    onChange({ ...filters, dateFrom: start, dateTo: today, page: 1 });
   };
 
   return (
@@ -110,6 +120,39 @@ export default function FiltersBar({
               className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-emerald-500/60"
             />
           </label>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => applyQuickRange(0)}
+              className="px-2 py-1 rounded-md bg-slate-800/80 hover:bg-slate-700 text-[11px] text-slate-300 cursor-pointer"
+            >
+              Today
+            </button>
+            <button
+              type="button"
+              onClick={() => applyQuickRange(6)}
+              className="px-2 py-1 rounded-md bg-slate-800/80 hover:bg-slate-700 text-[11px] text-slate-300 cursor-pointer"
+            >
+              7D
+            </button>
+            <button
+              type="button"
+              onClick={() => applyQuickRange(29)}
+              className="px-2 py-1 rounded-md bg-slate-800/80 hover:bg-slate-700 text-[11px] text-slate-300 cursor-pointer"
+            >
+              30D
+            </button>
+            {(filters.dateFrom || filters.dateTo) && (
+              <button
+                type="button"
+                onClick={() => applyQuickRange(null)}
+                className="px-2 py-1 rounded-md bg-slate-800/60 hover:bg-slate-700 text-[11px] text-slate-400 cursor-pointer"
+              >
+                All
+              </button>
+            )}
+          </div>
 
           <label className="inline-flex items-center gap-2 text-xs text-slate-400 cursor-pointer select-none">
             <input

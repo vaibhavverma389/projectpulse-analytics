@@ -375,4 +375,12 @@ test('CSV export neutralizes formula injection and /api/export & DELETE /api/ses
     headers: { Origin: 'http://localhost:5173' },
   });
   assert.equal(sessionDeleteUnauth.status, 401);
+
+  const activityUnauth = await invokeExpressApp(app, {
+    method: 'GET',
+    url: '/api/activity',
+    headers: { Origin: 'http://localhost:5173' },
+  });
+  assert.equal(activityUnauth.status, 401);
+  assert.equal(activityUnauth.headers['access-control-allow-credentials'], 'true');
 });

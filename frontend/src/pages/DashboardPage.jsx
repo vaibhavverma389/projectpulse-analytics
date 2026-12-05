@@ -228,6 +228,8 @@ export default function DashboardPage({ projectSlug = 'all' }) {
         deviceBreakdown={stats?.deviceBreakdown}
         browserBreakdown={stats?.browserBreakdown}
         referrerBreakdown={stats?.referrerBreakdown}
+        hourlyTraffic={stats?.hourlyTraffic}
+        topEvents={stats?.topEvents}
         onSelectIsp={(isp) => setFilters((prev) => ({ ...prev, isp, page: 1 }))}
         onSelectLocation={(location) => setFilters((prev) => ({ ...prev, location, page: 1 }))}
       />
