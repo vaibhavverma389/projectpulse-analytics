@@ -170,6 +170,8 @@ async function getDashboardStats(query = {}) {
     deviceBreakdownAgg,
     browserBreakdownAgg,
     referrerBreakdownAgg,
+    hourlyIstAgg,
+    topEventsAgg,
   ] = await Promise.all([
     VisitorSession.aggregate([
       { $match: baseFilter },
@@ -310,6 +312,58 @@ async function getDashboardStats(query = {}) {
       { $sort: { count: -1 } },
       { $limit: 6 },
     ]),
+    VisitorSession.aggregate([
+      { $match: baseFilter },
+      {
+        $group: {
+          _id: {
+            $hour: {
+              date: '$firstActivity',
+              timezone: 'Asia/Kolkata',
+            },
+          },
+          visitors: { $sum: 1 },
+          pageViews: { $sum: '$pageViews' },
+        },
+      },
+      { $sort: { _id: 1 } },
+    ]),
+    VisitorEvent.aggregate([
+      {
+        $match: {
+          eventType: { $in: ['click', 'demo'] },
+          ...(query.project && VALID_PROJECT_SLUGS.includes(query.project)
+            ? { projectSlug: query.project }
+            : {}),
+          ...(query.includeBots !== 'true' ? { isBot: false } : {}),
+          ...(parseIstDateBoundary(query.dateFrom, false) ||
+          parseIstDateBoundary(query.dateTo, true)
+            ? {
+                timestamp: {
+                  ...(parseIstDateBoundary(query.dateFrom, false)
+                    ? { $gte: parseIstDateBoundary(query.dateFrom, false) }
+                    : {}),
+                  ...(parseIstDateBoundary(query.dateTo, true)
+                    ? { $lte: parseIstDateBoundary(query.dateTo, true) }
+                    : {}),
+                },
+              }
+            : {}),
+        },
+      },
+      {
+        $group: {
+          _id: {
+            eventType: '$eventType',
+            eventName: '$eventName',
+          },
+          count: { $sum: 1 },
+          lastSeen: { $max: '$timestamp' },
+        },
+      },
+      { $sort: { count: -1, lastSeen: -1 } },
+      { $limit: 8 },
+    ]),
   ]);
 
   const summary = summaryAgg[0] || {
@@ -395,6 +449,21 @@ async function getDashboardStats(query = {}) {
     referrerBreakdown: referrerBreakdownAgg.map((item) => ({
       source: item._id || 'Direct',
       count: item.count,
+    })),
+    hourlyTraffic: Array.from({ length: 24 }, (_, hour) => {
+      const found = hourlyIstAgg.find((h) => h._id === hour);
+      return {
+        hour,
+        label: `${String(hour).padStart(2, '0')}:00`,
+        visitors: found?.visitors || 0,
+        pageViews: found?.pageViews || 0,
+      };
+    }),
+    topEvents: topEventsAgg.map((item) => ({
+      eventType: item._id.eventType,
+      eventName: item._id.eventName,
+      count: item.count,
+      lastSeen: item.lastSeen,
     })),
   };
 }
@@ -666,10 +735,39 @@ async function exportVisitorsCsv(query = {}) {
   return [headers.map(escapeCsvCell).join(','), ...rows].join('\r\n');
 }
 
+async function getRecentActivity(query = {}) {
+  const limit = Math.min(25, Math.max(1, Number(query.limit) || 12));
+  const filter = {};
+
+  if (query.project && VALID_PROJECT_SLUGS.includes(query.project)) {
+    filter.projectSlug = query.project;
+  }
+  if (query.includeBots !== 'true') {
+    filter.isBot = false;
+  }
+
+  const events = await VisitorEvent.find(filter)
+    .sort({ timestamp: -1 })
+    .limit(limit)
+    .lean();
+
+  return events.map((ev) => ({
+    id: String(ev._id),
+    projectSlug: ev.projectSlug,
+    projectName: ev.projectName || PROJECTS[ev.projectSlug]?.name || ev.projectSlug,
+    eventType: ev.eventType,
+    eventName: ev.eventName,
+    page: ev.page,
+    label: ev.label,
+    timestamp: ev.timestamp,
+  }));
+}
+
 module.exports = {
   getVisitorsList,
   getDashboardStats,
   getSessionDetail,
+  getRecentActivity,
   deleteSingleSession,
   exportVisitorsCsv,
   escapeCsvCell,
