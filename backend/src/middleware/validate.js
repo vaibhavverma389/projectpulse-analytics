@@ -53,6 +53,56 @@ const loginSchema = z.object({
   mode: z.enum(['totp', 'recovery']).optional().default('totp'),
 });
 
+const optionalIsoDateSchema = z
+  .string()
+  .trim()
+  .refine((val) => val === '' || /^\d{4}-\d{2}-\d{2}$/.test(val), {
+    message: 'Date must be in YYYY-MM-DD format',
+  })
+  .optional()
+  .default('');
+
+const deleteLogsSchema = z
+  .object({
+    dateFrom: optionalIsoDateSchema,
+    dateTo: optionalIsoDateSchema,
+    project: z
+      .string()
+      .trim()
+      .optional()
+      .default('all')
+      .refine((val) => val === 'all' || isValidProjectSlug(val), {
+        message: 'Unknown project identifier',
+      }),
+    location: z.string().trim().max(120).optional().default('all'),
+    isp: z.string().trim().max(120).optional().default('all'),
+    keyword: z.string().trim().max(120).optional().default(''),
+    search: z.string().trim().max(120).optional().default(''),
+  })
+  .superRefine((data, ctx) => {
+    if (data.dateFrom && data.dateTo && data.dateFrom > data.dateTo) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Start date cannot be after end date',
+        path: ['dateTo'],
+      });
+    }
+
+    const hasDate = Boolean(data.dateFrom || data.dateTo);
+    const hasProject = Boolean(data.project && data.project !== 'all');
+    const hasLocation = Boolean(data.location && data.location !== 'all');
+    const hasIsp = Boolean(data.isp && data.isp !== 'all');
+    const hasKeyword = Boolean((data.keyword || data.search || '').trim());
+
+    if (!hasDate && !hasProject && !hasLocation && !hasIsp && !hasKeyword) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Provide at least one filter (date, project, location, ISP, or keyword) to delete logs',
+        path: ['dateFrom'],
+      });
+    }
+  });
+
 function validateProjectParam(req, res, next) {
   const { project } = req.params;
   if (!isValidProjectSlug(project)) {
@@ -90,6 +140,7 @@ module.exports = {
   heartbeatSchema,
   eventSchema,
   loginSchema,
+  deleteLogsSchema,
   validateProjectParam,
   parseBody,
 };

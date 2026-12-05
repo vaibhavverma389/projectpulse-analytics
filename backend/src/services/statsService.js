@@ -1,5 +1,6 @@
 const VisitorSession = require('../models/VisitorSession');
 const VisitorEvent = require('../models/VisitorEvent');
+const Project = require('../models/Project');
 const { VALID_PROJECT_SLUGS, PROJECTS } = require('../config/projects');
 const env = require('../config/env');
 const { maybeSweepInactiveSessions } = require('./sessionService');
@@ -74,10 +75,16 @@ function buildSessionFilter(query = {}) {
       $or: [
         { sessionId: { $regex: escaped, $options: 'i' } },
         { currentPage: { $regex: escaped, $options: 'i' } },
+        { entryPage: { $regex: escaped, $options: 'i' } },
+        { referrerDomain: { $regex: escaped, $options: 'i' } },
         { 'network.maskedIp': { $regex: escaped, $options: 'i' } },
+        { 'network.country': { $regex: escaped, $options: 'i' } },
+        { 'network.state': { $regex: escaped, $options: 'i' } },
         { 'network.city': { $regex: escaped, $options: 'i' } },
         { 'network.isp': { $regex: escaped, $options: 'i' } },
+        { 'network.org': { $regex: escaped, $options: 'i' } },
         { 'device.browserName': { $regex: escaped, $options: 'i' } },
+        { 'device.osName': { $regex: escaped, $options: 'i' } },
       ],
     });
   }
@@ -327,8 +334,132 @@ async function getSessionDetail(id) {
   };
 }
 
+async function syncProjectCounters(projectSlugs) {
+  if (!Array.isArray(projectSlugs) || projectSlugs.length === 0) return;
+
+  const aggregated = await VisitorSession.aggregate([
+    { $match: { projectSlug: { $in: projectSlugs }, 'network.isBot': false } },
+    {
+      $group: {
+        _id: '$projectSlug',
+        totalVisitors: { $sum: 1 },
+        totalPageViews: { $sum: '$pageViews' },
+        lastEventAt: { $max: '$lastActivity' },
+      },
+    },
+  ]);
+
+  const bySlug = new Map(aggregated.map((item) => [item._id, item]));
+  await Promise.all(
+    projectSlugs.map((slug) => {
+      const stats = bySlug.get(slug);
+      return Project.updateOne(
+        { slug },
+        {
+          $set: {
+            totalVisitors: stats?.totalVisitors || 0,
+            totalPageViews: stats?.totalPageViews || 0,
+            lastEventAt: stats?.lastEventAt || null,
+          },
+        }
+      );
+    })
+  );
+}
+
+async function deleteLogsByDateRange({
+  dateFrom = '',
+  dateTo = '',
+  project = 'all',
+  location = 'all',
+  isp = 'all',
+  keyword = '',
+  search = '',
+}) {
+  const effectiveKeyword = (keyword || search || '').trim();
+  const fromDate = parseIstDateBoundary(dateFrom, false);
+  const toDate = parseIstDateBoundary(dateTo, true);
+
+  if (fromDate && toDate && fromDate.getTime() > toDate.getTime()) {
+    throw new Error('Invalid date range');
+  }
+
+  const hasLocation = Boolean(location && location !== 'all');
+  const hasIsp = Boolean(isp && isp !== 'all');
+  const hasKeyword = Boolean(effectiveKeyword);
+  const hasProject = Boolean(project && project !== 'all' && VALID_PROJECT_SLUGS.includes(project));
+
+  if (!fromDate && !toDate && !hasLocation && !hasIsp && !hasKeyword && !hasProject) {
+    throw new Error('At least one filter is required to delete logs');
+  }
+
+  const scopedSlugs = hasProject ? [project] : VALID_PROJECT_SLUGS;
+
+  const sessionFilter = buildSessionFilter({
+    project,
+    dateFrom,
+    dateTo,
+    location,
+    isp,
+    search: effectiveKeyword,
+    includeBots: 'true',
+  });
+
+  const matchedSessions = await VisitorSession.find(sessionFilter)
+    .select('sessionId projectSlug')
+    .limit(5000)
+    .lean();
+
+  const eventOrConditions = [];
+  if (!hasLocation && !hasIsp && !hasKeyword && (fromDate || toDate)) {
+    const tsRange = {};
+    if (fromDate) tsRange.$gte = fromDate;
+    if (toDate) tsRange.$lte = toDate;
+    eventOrConditions.push({ timestamp: tsRange });
+  }
+
+  if (matchedSessions.length > 0) {
+    const sessionsByProject = new Map();
+    for (const s of matchedSessions) {
+      if (!sessionsByProject.has(s.projectSlug)) {
+        sessionsByProject.set(s.projectSlug, []);
+      }
+      sessionsByProject.get(s.projectSlug).push(s.sessionId);
+    }
+    for (const [slug, sessionIds] of sessionsByProject.entries()) {
+      eventOrConditions.push({ projectSlug: slug, sessionId: { $in: sessionIds } });
+    }
+  }
+
+  let deletedEvents = 0;
+  if (eventOrConditions.length > 0) {
+    const eventFilter = {
+      ...(hasProject ? { projectSlug: project } : {}),
+      $or: eventOrConditions,
+    };
+    const eventResult = await VisitorEvent.deleteMany(eventFilter);
+    deletedEvents = eventResult.deletedCount || 0;
+  }
+
+  const sessionResult = await VisitorSession.deleteMany(sessionFilter);
+
+  await syncProjectCounters(scopedSlugs);
+
+  return {
+    deletedSessions: sessionResult.deletedCount || 0,
+    deletedEvents,
+    dateFrom: dateFrom || '',
+    dateTo: dateTo || '',
+    project: project || 'all',
+    location: location || 'all',
+    isp: isp || 'all',
+    keyword: effectiveKeyword,
+  };
+}
+
 module.exports = {
   getVisitorsList,
   getDashboardStats,
   getSessionDetail,
+  deleteLogsByDateRange,
 };

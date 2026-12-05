@@ -2,11 +2,13 @@ const express = require('express');
 const { ensureDatabase } = require('../config/db');
 const { requireAdminAuth } = require('../middleware/auth');
 const { apiLimiter } = require('../middleware/rateLimit');
+const { deleteLogsSchema, parseBody } = require('../middleware/validate');
 const { isValidProjectSlug } = require('../config/projects');
 const {
   getVisitorsList,
   getDashboardStats,
   getSessionDetail,
+  deleteLogsByDateRange,
 } = require('../services/statsService');
 
 const router = express.Router();
@@ -48,5 +50,31 @@ router.get('/sessions/:id', requireAdminAuth, apiLimiter, ensureDatabase, async 
     return res.status(500).json({ error: 'Failed to load session details' });
   }
 });
+
+router.delete(
+  '/logs',
+  requireAdminAuth,
+  apiLimiter,
+  (req, _res, next) => {
+    if (!req.body || (typeof req.body === 'object' && Object.keys(req.body).length === 0)) {
+      req.body = req.query || {};
+    }
+    return next();
+  },
+  parseBody(deleteLogsSchema),
+  ensureDatabase,
+  async (req, res) => {
+    try {
+      const result = await deleteLogsByDateRange(req.validatedBody);
+      return res.json({
+        ok: true,
+        ...result,
+      });
+    } catch (err) {
+      console.error('[Delete Logs API Error]', err.message);
+      return res.status(500).json({ error: 'Failed to delete visitor logs' });
+    }
+  }
+);
 
 module.exports = router;

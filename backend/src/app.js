@@ -42,7 +42,7 @@ function createApp() {
       return callback(new Error('Origin not allowed by dashboard CORS policy'));
     },
     credentials: true,
-    methods: ['GET', 'POST', 'OPTIONS'],
+    methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
   });
 
@@ -114,7 +114,7 @@ function createApp() {
 
   // Protected admin authentication & analytics APIs
   app.use('/api/auth', dashboardCors, authRoutes);
-  app.use(['/api/visitors', '/api/stats', '/api/sessions'], dashboardCors);
+  app.use(['/api/visitors', '/api/stats', '/api/sessions', '/api/logs'], dashboardCors);
   app.use('/api', analyticsRoutes);
 
   // Public ingestion endpoints (for tracked projects)

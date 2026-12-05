@@ -14,6 +14,7 @@ process.env.MONGODB_URI = '';
 
 const { createApp } = require('../src/app');
 const { signAdminToken, requireAdminAuth } = require('../src/middleware/auth');
+const { deleteLogsSchema } = require('../src/middleware/validate');
 const { VALID_PROJECT_SLUGS, PROJECT_ORIGINS, isValidProjectSlug } = require('../src/config/projects');
 
 const { maskIp, getIpVersion, isPrivateOrLoopbackIp } = require('../src/services/ipService');
@@ -282,4 +283,66 @@ test('All 7 project slugs and production origins are registered and allowed by t
     assert.equal(preflight.status, 204);
     assert.equal(preflight.headers['access-control-allow-origin'], origin);
   }
+});
+
+test('DELETE /api/logs requires auth, supports DELETE CORS preflight, and validates date, ISP, location, and keyword filters', async () => {
+  const valid = deleteLogsSchema.safeParse({
+    dateFrom: '2026-12-01',
+    dateTo: '2026-12-05',
+    project: 'ecommerce',
+  });
+  assert.equal(valid.success, true);
+
+  const validIspOnly = deleteLogsSchema.safeParse({
+    isp: 'Reliance Jio',
+  });
+  assert.equal(validIspOnly.success, true);
+
+  const validLocationAndKeyword = deleteLogsSchema.safeParse({
+    location: 'Mumbai',
+    keyword: 'Chrome',
+  });
+  assert.equal(validLocationAndKeyword.success, true);
+
+  const emptyFilters = deleteLogsSchema.safeParse({
+    project: 'all',
+    location: 'all',
+    isp: 'all',
+    keyword: '',
+  });
+  assert.equal(emptyFilters.success, false);
+
+  const reversedRange = deleteLogsSchema.safeParse({
+    dateFrom: '2026-12-06',
+    dateTo: '2026-12-01',
+    project: 'all',
+  });
+  assert.equal(reversedRange.success, false);
+
+  const badProject = deleteLogsSchema.safeParse({
+    dateFrom: '2026-12-01',
+    dateTo: '2026-12-05',
+    project: 'unknown_slug',
+  });
+  assert.equal(badProject.success, false);
+
+  const app = createApp();
+  const preflight = await invokeExpressApp(app, {
+    method: 'OPTIONS',
+    url: '/api/logs',
+    headers: {
+      Origin: 'http://localhost:5173',
+      'Access-Control-Request-Method': 'DELETE',
+      'Access-Control-Request-Headers': 'content-type,authorization',
+    },
+  });
+  assert.equal(preflight.status, 204);
+  assert.ok(preflight.headers['access-control-allow-methods'].includes('DELETE'));
+
+  const unauthRes = await invokeExpressApp(app, {
+    method: 'DELETE',
+    url: '/api/logs?dateFrom=2026-12-01&dateTo=2026-12-05',
+    headers: { Origin: 'http://localhost:5173' },
+  });
+  assert.equal(unauthRes.status, 401);
 });
