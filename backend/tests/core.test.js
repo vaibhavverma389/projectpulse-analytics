@@ -15,6 +15,7 @@ process.env.MONGODB_URI = '';
 const { createApp } = require('../src/app');
 const { signAdminToken, requireAdminAuth } = require('../src/middleware/auth');
 const { deleteLogsSchema } = require('../src/middleware/validate');
+const { escapeCsvCell } = require('../src/services/statsService');
 const { VALID_PROJECT_SLUGS, PROJECT_ORIGINS, isValidProjectSlug } = require('../src/config/projects');
 
 const { maskIp, getIpVersion, isPrivateOrLoopbackIp } = require('../src/services/ipService');
@@ -345,4 +346,33 @@ test('DELETE /api/logs requires auth, supports DELETE CORS preflight, and valida
     headers: { Origin: 'http://localhost:5173' },
   });
   assert.equal(unauthRes.status, 401);
+});
+
+test('CSV export neutralizes formula injection and /api/export & DELETE /api/sessions/:id enforce auth and CORS', async () => {
+  assert.equal(escapeCsvCell('=CMD("calc")'), `"'=CMD(""calc"")"`);
+  assert.equal(escapeCsvCell('+1234'), "'+1234");
+  assert.equal(escapeCsvCell('Hello, World'), '"Hello, World"');
+
+  const app = createApp();
+  const exportPreflight = await invokeExpressApp(app, {
+    method: 'OPTIONS',
+    url: '/api/export',
+    headers: { Origin: 'http://localhost:5173', 'Access-Control-Request-Method': 'GET' },
+  });
+  assert.equal(exportPreflight.status, 204);
+  assert.equal(exportPreflight.headers['access-control-allow-credentials'], 'true');
+
+  const exportUnauth = await invokeExpressApp(app, {
+    method: 'GET',
+    url: '/api/export',
+    headers: { Origin: 'http://localhost:5173' },
+  });
+  assert.equal(exportUnauth.status, 401);
+
+  const sessionDeleteUnauth = await invokeExpressApp(app, {
+    method: 'DELETE',
+    url: '/api/sessions/sample_session_id',
+    headers: { Origin: 'http://localhost:5173' },
+  });
+  assert.equal(sessionDeleteUnauth.status, 401);
 });

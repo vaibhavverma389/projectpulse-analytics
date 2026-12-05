@@ -5,6 +5,7 @@ import {
   BookOpen,
   Briefcase,
   Bus,
+  Code2,
   GraduationCap,
   LayoutDashboard,
   Link2,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { PROJECTS_LIST } from '../utils/formatters';
+import EmbedScriptsModal from './EmbedScriptsModal';
 
 const PROJECT_ICONS = {
   mandi: Sprout,
@@ -64,6 +66,7 @@ export default function Layout({ children, socketConnected, realtimeStatus, titl
   const { logout, admin } = useAuth();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [scriptsOpen, setScriptsOpen] = useState(false);
   const [istClock, setIstClock] = useState('');
 
   useEffect(() => {
@@ -126,7 +129,15 @@ export default function Layout({ children, socketConnected, realtimeStatus, titl
           })}
         </nav>
 
-        <div className="p-4 border-t border-slate-800/80 space-y-3">
+        <div className="p-4 border-t border-slate-800/80 space-y-2.5">
+          <button
+            type="button"
+            onClick={() => setScriptsOpen(true)}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/25 transition-colors cursor-pointer"
+          >
+            <Code2 className="h-3.5 w-3.5" />
+            Tracker Scripts
+          </button>
           <div className="px-3 py-2 rounded-lg bg-slate-950/70 border border-slate-800 text-xs">
             <p className="text-slate-400">Signed in as</p>
             <p className="text-slate-200 font-medium truncate mt-0.5">{admin?.label || 'Admin'}</p>
@@ -184,7 +195,18 @@ export default function Layout({ children, socketConnected, realtimeStatus, titl
                 );
               })}
             </nav>
-            <div className="p-4 border-t border-slate-800">
+            <div className="p-4 border-t border-slate-800 space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  setScriptsOpen(true);
+                }}
+                className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-emerald-300 bg-emerald-500/10 border border-emerald-500/25"
+              >
+                <Code2 className="h-3.5 w-3.5" />
+                Tracker Scripts
+              </button>
               <button
                 onClick={handleLogout}
                 className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-rose-300 bg-rose-500/10 border border-rose-500/25"
@@ -232,6 +254,8 @@ export default function Layout({ children, socketConnected, realtimeStatus, titl
           {children}
         </main>
       </div>
+
+      <EmbedScriptsModal open={scriptsOpen} onClose={() => setScriptsOpen(false)} />
     </div>
   );
 }

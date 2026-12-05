@@ -63,6 +63,31 @@ export default function KpiCards({ kpis, projectWise, showProjectBreakdown }) {
         })}
       </div>
 
+      {kpis && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="rounded-lg bg-slate-900/50 border border-slate-800/70 px-3.5 py-2.5 flex items-center justify-between text-xs">
+            <span className="text-slate-400">Bounce Rate</span>
+            <span className="font-mono font-semibold text-slate-100">{kpis.bounceRate ?? 0}%</span>
+          </div>
+          <div className="rounded-lg bg-slate-900/50 border border-slate-800/70 px-3.5 py-2.5 flex items-center justify-between text-xs">
+            <span className="text-slate-400">New / Returning</span>
+            <span className="font-mono font-semibold text-slate-100">
+              {kpis.newVisitors ?? 0} / {kpis.returningVisitors ?? 0}
+            </span>
+          </div>
+          <div className="rounded-lg bg-slate-900/50 border border-slate-800/70 px-3.5 py-2.5 flex items-center justify-between text-xs">
+            <span className="text-slate-400">Clicks / Demos</span>
+            <span className="font-mono font-semibold text-emerald-300">
+              {kpis.totalClicks ?? 0} / {kpis.totalDemoEvents ?? 0}
+            </span>
+          </div>
+          <div className="rounded-lg bg-slate-900/50 border border-slate-800/70 px-3.5 py-2.5 flex items-center justify-between text-xs">
+            <span className="text-slate-400">VPN / Proxy Flags</span>
+            <span className="font-mono font-semibold text-amber-300">{kpis.vpnSessions ?? 0}</span>
+          </div>
+        </div>
+      )}
+
       {showProjectBreakdown && Array.isArray(projectWise) && projectWise.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {projectWise.map((proj) => (

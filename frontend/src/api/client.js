@@ -60,6 +60,39 @@ export async function apiFetch(path, options = {}) {
   return data;
 }
 
+export async function apiDownload(path, fallbackFilename = 'export.csv') {
+  const fallbackToken = getFallbackToken();
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: {
+      ...(fallbackToken ? { Authorization: `Bearer ${fallbackToken}` } : {}),
+    },
+  });
+
+  if (!response.ok) {
+    if (response.status === 401) {
+      unauthorizedHandler?.();
+    }
+    const errBody = await response.json().catch(() => ({}));
+    throw new Error(errBody.error || `Export failed (${response.status})`);
+  }
+
+  const blob = await response.blob();
+  const disposition = response.headers.get('content-disposition') || '';
+  const match = disposition.match(/filename="?([^"]+)"?/i);
+  const filename = match?.[1] || fallbackFilename;
+
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
 export function createSocketConnection() {
   const fallbackToken = getFallbackToken();
   return io(API_BASE_URL, {

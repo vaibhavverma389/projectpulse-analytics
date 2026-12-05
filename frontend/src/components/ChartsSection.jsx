@@ -1,11 +1,17 @@
 import { useState } from 'react';
-import { BarChart3, Globe2, Network } from 'lucide-react';
+import { BarChart3, Compass, FileText, Globe2, MonitorSmartphone, Network } from 'lucide-react';
 import { formatIstShortDate } from '../utils/formatters';
 
 export default function ChartsSection({
   dailyVisitors = [],
   ispDistribution = [],
   locationDistribution = [],
+  topPages = [],
+  deviceBreakdown = [],
+  browserBreakdown = [],
+  referrerBreakdown = [],
+  onSelectIsp,
+  onSelectLocation,
 }) {
   const [hoveredIdx, setHoveredIdx] = useState(null);
 
@@ -105,20 +111,26 @@ export default function ChartsSection({
             {ispDistribution.map((item) => {
               const pct = Math.max(6, Math.round((item.count / maxIsp) * 100));
               return (
-                <div key={item.isp} className="space-y-1">
+                <button
+                  key={item.isp}
+                  type="button"
+                  onClick={() => onSelectIsp?.(item.isp)}
+                  className="w-full text-left space-y-1 group cursor-pointer"
+                  title={`Filter by ISP: ${item.isp}`}
+                >
                   <div className="flex items-center justify-between text-xs gap-2">
-                    <span className="text-slate-300 truncate" title={item.isp}>
+                    <span className="text-slate-300 group-hover:text-sky-300 truncate transition-colors">
                       {item.isp}
                     </span>
                     <span className="text-slate-400 font-mono shrink-0">{item.count}</span>
                   </div>
                   <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-sky-500/80"
+                      className="h-full rounded-full bg-sky-500/80 group-hover:bg-sky-400 transition-colors"
                       style={{ width: `${pct}%` }}
                     />
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -140,23 +152,122 @@ export default function ChartsSection({
           <div className="space-y-3">
             {locationDistribution.map((item) => {
               const pct = Math.max(6, Math.round((item.count / maxLocation) * 100));
+              const filterVal =
+                item.city && item.city !== 'Unknown' ? item.city : item.country || item.label;
               return (
-                <div key={item.label} className="space-y-1">
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => onSelectLocation?.(filterVal)}
+                  className="w-full text-left space-y-1 group cursor-pointer"
+                  title={`Filter by Location: ${item.label}`}
+                >
                   <div className="flex items-center justify-between text-xs gap-2">
-                    <span className="text-slate-300 truncate" title={item.label}>
+                    <span className="text-slate-300 group-hover:text-violet-300 truncate transition-colors">
                       {item.label}
                     </span>
                     <span className="text-slate-400 font-mono shrink-0">{item.count}</span>
                   </div>
                   <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-violet-500/80"
+                      className="h-full rounded-full bg-violet-500/80 group-hover:bg-violet-400 transition-colors"
                       style={{ width: `${pct}%` }}
                     />
                   </div>
-                </div>
+                </button>
               );
             })}
+          </div>
+        )}
+      </div>
+
+      {/* Top Entry Pages */}
+      <div className="xl:col-span-4 rounded-xl bg-slate-900/80 border border-slate-800/80 p-5 flex flex-col">
+        <div className="flex items-center gap-2 mb-4">
+          <FileText className="h-4 w-4 text-emerald-400" />
+          <h2 className="text-sm font-semibold text-white">Top Landing Pages</h2>
+        </div>
+        {topPages.length === 0 ? (
+          <div className="flex-1 flex items-center justify-center text-sm text-slate-500 py-6">
+            No page data yet.
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {topPages.map((item) => (
+              <div
+                key={item.page}
+                className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-slate-950/70 border border-slate-800/80 text-xs"
+              >
+                <span className="font-mono text-sky-300 truncate" title={item.page}>
+                  {item.page}
+                </span>
+                <span className="text-slate-400 shrink-0 font-mono">
+                  {item.sessions} sess • {item.pageViews} views
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Devices & Browsers */}
+      <div className="xl:col-span-4 rounded-xl bg-slate-900/80 border border-slate-800/80 p-5 flex flex-col">
+        <div className="flex items-center gap-2 mb-4">
+          <MonitorSmartphone className="h-4 w-4 text-amber-400" />
+          <h2 className="text-sm font-semibold text-white">Devices &amp; Browsers</h2>
+        </div>
+        {deviceBreakdown.length === 0 && browserBreakdown.length === 0 ? (
+          <div className="flex-1 flex items-center justify-center text-sm text-slate-500 py-6">
+            No device data yet.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-2">
+              {deviceBreakdown.map((d) => (
+                <span
+                  key={d.category}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-950/80 border border-slate-800 text-xs text-slate-200 capitalize"
+                >
+                  <span>{d.category}</span>
+                  <span className="font-mono text-amber-300">{d.count}</span>
+                </span>
+              ))}
+            </div>
+            <div className="space-y-2 pt-1">
+              {browserBreakdown.slice(0, 4).map((b) => (
+                <div key={b.browser} className="flex items-center justify-between text-xs">
+                  <span className="text-slate-300 truncate">{b.browser}</span>
+                  <span className="font-mono text-slate-400">{b.count}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Traffic Sources / Referrers */}
+      <div className="xl:col-span-4 rounded-xl bg-slate-900/80 border border-slate-800/80 p-5 flex flex-col">
+        <div className="flex items-center gap-2 mb-4">
+          <Compass className="h-4 w-4 text-pink-400" />
+          <h2 className="text-sm font-semibold text-white">Traffic Sources</h2>
+        </div>
+        {referrerBreakdown.length === 0 ? (
+          <div className="flex-1 flex items-center justify-center text-sm text-slate-500 py-6">
+            No referrer data yet.
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {referrerBreakdown.map((ref) => (
+              <div
+                key={ref.source}
+                className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-slate-950/70 border border-slate-800/80 text-xs"
+              >
+                <span className="text-slate-200 truncate" title={ref.source}>
+                  {ref.source}
+                </span>
+                <span className="font-mono text-pink-300 shrink-0">{ref.count}</span>
+              </div>
+            ))}
           </div>
         )}
       </div>

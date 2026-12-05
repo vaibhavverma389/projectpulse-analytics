@@ -8,6 +8,8 @@ const {
   getVisitorsList,
   getDashboardStats,
   getSessionDetail,
+  deleteSingleSession,
+  exportVisitorsCsv,
   deleteLogsByDateRange,
 } = require('../services/statsService');
 
@@ -48,6 +50,35 @@ router.get('/sessions/:id', requireAdminAuth, apiLimiter, ensureDatabase, async 
   } catch (err) {
     console.error('[Session Detail API Error]', err.message);
     return res.status(500).json({ error: 'Failed to load session details' });
+  }
+});
+
+router.get('/export', requireAdminAuth, apiLimiter, ensureDatabase, async (req, res) => {
+  try {
+    const csv = await exportVisitorsCsv(req.query);
+    const stamp = new Date().toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="projectpulse-visitors-${stamp}.csv"`
+    );
+    return res.send(csv);
+  } catch (err) {
+    console.error('[Export CSV Error]', err.message);
+    return res.status(500).json({ error: 'Failed to export CSV' });
+  }
+});
+
+router.delete('/sessions/:id', requireAdminAuth, apiLimiter, ensureDatabase, async (req, res) => {
+  try {
+    const result = await deleteSingleSession(req.params.id);
+    if (!result) {
+      return res.status(404).json({ error: 'Session not found' });
+    }
+    return res.json(result);
+  } catch (err) {
+    console.error('[Delete Session API Error]', err.message);
+    return res.status(500).json({ error: 'Failed to delete session' });
   }
 });
 

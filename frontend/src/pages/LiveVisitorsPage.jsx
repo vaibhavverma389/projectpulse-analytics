@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Radio } from 'lucide-react';
-import { apiFetch } from '../api/client';
+import { apiDownload, apiFetch } from '../api/client';
 import { useRealtimeUpdates } from '../hooks/useRealtimeUpdates';
 import Layout from '../components/Layout';
 import KpiCards from '../components/KpiCards';
@@ -33,6 +33,7 @@ export default function LiveVisitorsPage() {
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleteNotice, setDeleteNotice] = useState('');
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
 
   const queryString = useMemo(() => {
     const params = new URLSearchParams();
@@ -202,11 +203,20 @@ export default function LiveVisitorsPage() {
         onChange={setFilters}
         onReset={() => setFilters(INITIAL_LIVE_FILTERS)}
         onRefresh={fetchLive}
+        onExportCsv={async () => {
+          setExporting(true);
+          try {
+            await apiDownload(`/api/export?${queryString}`, 'projectpulse-live.csv');
+          } finally {
+            setExporting(false);
+          }
+        }}
         onOpenDeleteLogs={() => setDeleteModalOpen(true)}
         showProjectFilter
         locations={facets.locations}
         isps={facets.isps}
         loading={loading}
+        exporting={exporting}
       />
 
       <VisitorTable
@@ -220,6 +230,10 @@ export default function LiveVisitorsPage() {
       <VisitorDetailDrawer
         visitor={selectedVisitor}
         onClose={() => setSelectedVisitor(null)}
+        onDeleted={(res) => {
+          setDeleteNotice(`Deleted session ${res.sessionId} (${res.deletedEvents} events).`);
+          fetchLive();
+        }}
       />
 
       <DeleteLogsModal

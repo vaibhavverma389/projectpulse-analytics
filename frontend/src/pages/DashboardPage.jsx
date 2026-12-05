@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiFetch } from '../api/client';
+import { apiDownload, apiFetch } from '../api/client';
 import { useRealtimeUpdates } from '../hooks/useRealtimeUpdates';
 import Layout from '../components/Layout';
 import KpiCards from '../components/KpiCards';
@@ -34,6 +34,7 @@ export default function DashboardPage({ projectSlug = 'all' }) {
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleteNotice, setDeleteNotice] = useState('');
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
 
   const statsDebounceRef = useRef(null);
@@ -175,6 +176,17 @@ export default function DashboardPage({ projectSlug = 'all' }) {
     },
   });
 
+  const handleExportCsv = async () => {
+    setExporting(true);
+    try {
+      await apiDownload(`/api/export?${queryString}`, `projectpulse-${filters.project || 'all'}.csv`);
+    } catch (err) {
+      setError(err.message || 'Failed to export CSV');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const meta = PROJECT_META[projectSlug] || PROJECT_META.all;
 
   return (
@@ -212,6 +224,12 @@ export default function DashboardPage({ projectSlug = 'all' }) {
         dailyVisitors={stats?.dailyVisitors}
         ispDistribution={stats?.ispDistribution}
         locationDistribution={stats?.locationDistribution}
+        topPages={stats?.topPages}
+        deviceBreakdown={stats?.deviceBreakdown}
+        browserBreakdown={stats?.browserBreakdown}
+        referrerBreakdown={stats?.referrerBreakdown}
+        onSelectIsp={(isp) => setFilters((prev) => ({ ...prev, isp, page: 1 }))}
+        onSelectLocation={(location) => setFilters((prev) => ({ ...prev, location, page: 1 }))}
       />
 
       <FiltersBar
@@ -219,11 +237,13 @@ export default function DashboardPage({ projectSlug = 'all' }) {
         onChange={setFilters}
         onReset={() => setFilters(createInitialFilters(projectSlug))}
         onRefresh={fetchAllData}
+        onExportCsv={handleExportCsv}
         onOpenDeleteLogs={() => setDeleteModalOpen(true)}
         showProjectFilter={projectSlug === 'all'}
         locations={facets.locations}
         isps={facets.isps}
         loading={loading}
+        exporting={exporting}
       />
 
       <VisitorTable
@@ -237,6 +257,10 @@ export default function DashboardPage({ projectSlug = 'all' }) {
       <VisitorDetailDrawer
         visitor={selectedVisitor}
         onClose={() => setSelectedVisitor(null)}
+        onDeleted={(res) => {
+          setDeleteNotice(`Deleted session ${res.sessionId} (${res.deletedEvents} events).`);
+          fetchAllData();
+        }}
       />
 
       <DeleteLogsModal

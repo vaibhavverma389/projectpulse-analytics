@@ -6,6 +6,7 @@ import {
   MousePointerClick,
   Navigation,
   Shield,
+  Trash2,
   X,
 } from 'lucide-react';
 import { apiFetch } from '../api/client';
@@ -31,9 +32,17 @@ function InfoItem({ label, value, mono = false }) {
   );
 }
 
-export default function VisitorDetailDrawer({ visitor, onClose }) {
+export default function VisitorDetailDrawer({ visitor, onClose, onDeleted }) {
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+
+  useEffect(() => {
+    setConfirmDelete(false);
+    setDeleteError('');
+  }, [visitor]);
 
   useEffect(() => {
     if (!visitor) return;
@@ -94,16 +103,69 @@ export default function VisitorDetailDrawer({ visitor, onClose }) {
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {onDeleted && (
+              confirmDelete ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={deleting}
+                    onClick={async () => {
+                      setDeleting(true);
+                      setDeleteError('');
+                      try {
+                        const id = session._id || session.sessionId;
+                        const res = await apiFetch(`/api/sessions/${encodeURIComponent(id)}`, {
+                          method: 'DELETE',
+                        });
+                        onDeleted(res);
+                        onClose();
+                      } catch (err) {
+                        setDeleteError(err.message || 'Failed to delete session');
+                      } finally {
+                        setDeleting(false);
+                      }
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white cursor-pointer disabled:opacity-50"
+                  >
+                    {deleting ? 'Deleting...' : 'Confirm Delete'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deleting}
+                    onClick={() => setConfirmDelete(false)}
+                    className="px-2.5 py-1.5 rounded-lg text-xs bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(true)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete Session
+                </button>
+              )
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         <div className="p-6 space-y-6">
+          {deleteError && (
+            <div className="rounded-lg bg-rose-500/15 border border-rose-500/35 px-3 py-2 text-xs text-rose-300">
+              {deleteError}
+            </div>
+          )}
           {loading && (
             <p className="text-xs text-emerald-400">Refreshing full session telemetry...</p>
           )}

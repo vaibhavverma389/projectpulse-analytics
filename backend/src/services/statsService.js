@@ -166,6 +166,10 @@ async function getDashboardStats(query = {}) {
     dailyGraphAgg,
     ispDistributionAgg,
     locationDistributionAgg,
+    topPagesAgg,
+    deviceBreakdownAgg,
+    browserBreakdownAgg,
+    referrerBreakdownAgg,
   ] = await Promise.all([
     VisitorSession.aggregate([
       { $match: baseFilter },
@@ -177,6 +181,11 @@ async function getDashboardStats(query = {}) {
           avgSessionDuration: { $avg: '$durationSeconds' },
           totalClicks: { $sum: '$clickCount' },
           totalDemoEvents: { $sum: '$demoEventCount' },
+          bounceSessions: { $sum: { $cond: [{ $lte: ['$pageViews', 1] }, 1, 0] } },
+          vpnSessions: { $sum: { $cond: [{ $eq: ['$network.isVpnOrProxy', true] }, 1, 0] } },
+          botSessions: { $sum: { $cond: [{ $eq: ['$network.isBot', true] }, 1, 0] } },
+          newVisitors: { $sum: { $cond: [{ $eq: ['$visitorType', 'new'] }, 1, 0] } },
+          returningVisitors: { $sum: { $cond: [{ $eq: ['$visitorType', 'returning'] }, 1, 0] } },
         },
       },
     ]),
@@ -257,6 +266,50 @@ async function getDashboardStats(query = {}) {
       { $sort: { count: -1 } },
       { $limit: 8 },
     ]),
+    VisitorSession.aggregate([
+      { $match: baseFilter },
+      {
+        $group: {
+          _id: { $ifNull: ['$entryPage', '/'] },
+          sessions: { $sum: 1 },
+          pageViews: { $sum: '$pageViews' },
+        },
+      },
+      { $sort: { sessions: -1, pageViews: -1 } },
+      { $limit: 6 },
+    ]),
+    VisitorSession.aggregate([
+      { $match: baseFilter },
+      {
+        $group: {
+          _id: { $ifNull: ['$device.deviceCategory', 'Unknown'] },
+          count: { $sum: 1 },
+        },
+      },
+      { $sort: { count: -1 } },
+    ]),
+    VisitorSession.aggregate([
+      { $match: baseFilter },
+      {
+        $group: {
+          _id: { $ifNull: ['$device.browserName', 'Unknown'] },
+          count: { $sum: 1 },
+        },
+      },
+      { $sort: { count: -1 } },
+      { $limit: 6 },
+    ]),
+    VisitorSession.aggregate([
+      { $match: baseFilter },
+      {
+        $group: {
+          _id: { $ifNull: ['$referrerDomain', 'Direct'] },
+          count: { $sum: 1 },
+        },
+      },
+      { $sort: { count: -1 } },
+      { $limit: 6 },
+    ]),
   ]);
 
   const summary = summaryAgg[0] || {
@@ -265,7 +318,17 @@ async function getDashboardStats(query = {}) {
     avgSessionDuration: 0,
     totalClicks: 0,
     totalDemoEvents: 0,
+    bounceSessions: 0,
+    vpnSessions: 0,
+    botSessions: 0,
+    newVisitors: 0,
+    returningVisitors: 0,
   };
+
+  const bounceRate =
+    summary.totalVisitors > 0
+      ? Math.round((summary.bounceSessions / summary.totalVisitors) * 100)
+      : 0;
 
   const projectMap = new Map(projectBreakdownAgg.map((p) => [p._id, p]));
   const projectWise = VALID_PROJECT_SLUGS.map((slug) => {
@@ -291,6 +354,11 @@ async function getDashboardStats(query = {}) {
       avgSessionDuration: Math.round(summary.avgSessionDuration || 0),
       totalClicks: summary.totalClicks,
       totalDemoEvents: summary.totalDemoEvents,
+      bounceRate,
+      vpnSessions: summary.vpnSessions || 0,
+      botSessions: summary.botSessions || 0,
+      newVisitors: summary.newVisitors || 0,
+      returningVisitors: summary.returningVisitors || 0,
     },
     projectWise,
     dailyVisitors: dailyGraphAgg.map((d) => ({
@@ -309,6 +377,23 @@ async function getDashboardStats(query = {}) {
           : item._id.country || 'Unknown',
       country: item._id.country || 'Unknown',
       city: item._id.city || 'Unknown',
+      count: item.count,
+    })),
+    topPages: topPagesAgg.map((item) => ({
+      page: item._id || '/',
+      sessions: item.sessions,
+      pageViews: item.pageViews,
+    })),
+    deviceBreakdown: deviceBreakdownAgg.map((item) => ({
+      category: item._id || 'Unknown',
+      count: item.count,
+    })),
+    browserBreakdown: browserBreakdownAgg.map((item) => ({
+      browser: item._id || 'Unknown',
+      count: item.count,
+    })),
+    referrerBreakdown: referrerBreakdownAgg.map((item) => ({
+      source: item._id || 'Direct',
       count: item.count,
     })),
   };
@@ -457,9 +542,136 @@ async function deleteLogsByDateRange({
   };
 }
 
+async function deleteSingleSession(id) {
+  const isObjectId = /^[a-fA-F0-9]{24}$/.test(id);
+  const query = isObjectId ? { _id: id } : { sessionId: id };
+  const session = await VisitorSession.findOne(query).select('_id sessionId projectSlug').lean();
+  if (!session) return null;
+
+  const [eventRes] = await Promise.all([
+    VisitorEvent.deleteMany({
+      projectSlug: session.projectSlug,
+      sessionId: session.sessionId,
+    }),
+    VisitorSession.deleteOne({ _id: session._id }),
+  ]);
+
+  await syncProjectCounters([session.projectSlug]);
+
+  return {
+    deleted: true,
+    sessionId: session.sessionId,
+    projectSlug: session.projectSlug,
+    deletedEvents: eventRes.deletedCount || 0,
+  };
+}
+
+function escapeCsvCell(value) {
+  let str = value === null || value === undefined ? '' : String(value);
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+function formatIstCsvTime(dateValue) {
+  if (!dateValue) return '';
+  const date = new Date(dateValue);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(date);
+}
+
+async function exportVisitorsCsv(query = {}) {
+  const filter = buildSessionFilter(query);
+  const sessions = await VisitorSession.find(filter)
+    .sort({ lastActivity: -1 })
+    .limit(2000)
+    .lean();
+
+  const headers = [
+    'Session ID',
+    'Project',
+    'Status',
+    'Visitor Type',
+    'Masked IP',
+    'Country',
+    'State',
+    'City',
+    'ISP',
+    'ASN',
+    'VPN/Proxy',
+    'Bot',
+    'Device',
+    'OS',
+    'Browser',
+    'Entry Page',
+    'Current Page',
+    'Exit Page',
+    'Referrer',
+    'UTM Source',
+    'Page Views',
+    'Clicks',
+    'Demo Events',
+    'Duration (s)',
+    'First Activity (IST)',
+    'Last Activity (IST)',
+  ];
+
+  const rows = sessions.map((raw) => {
+    const s = normalizeLiveStatus(raw);
+    return [
+      s.sessionId,
+      s.projectName || s.projectSlug,
+      s.status,
+      s.visitorType,
+      s.network?.maskedIp,
+      s.network?.country,
+      s.network?.state,
+      s.network?.city,
+      s.network?.isp,
+      s.network?.asn,
+      s.network?.isVpnOrProxy ? 'Yes' : 'No',
+      s.network?.isBot ? 'Yes' : 'No',
+      s.device?.deviceCategory,
+      `${s.device?.osName || ''} ${s.device?.osVersion || ''}`.trim(),
+      `${s.device?.browserName || ''} ${s.device?.browserVersion || ''}`.trim(),
+      s.entryPage,
+      s.currentPage,
+      s.exitPage || '',
+      s.referrerDomain,
+      s.utmSource,
+      s.pageViews ?? 0,
+      s.clickCount ?? 0,
+      s.demoEventCount ?? 0,
+      s.durationSeconds ?? 0,
+      formatIstCsvTime(s.firstActivity),
+      formatIstCsvTime(s.lastActivity),
+    ]
+      .map(escapeCsvCell)
+      .join(',');
+  });
+
+  return [headers.map(escapeCsvCell).join(','), ...rows].join('\r\n');
+}
+
 module.exports = {
   getVisitorsList,
   getDashboardStats,
   getSessionDetail,
+  deleteSingleSession,
+  exportVisitorsCsv,
+  escapeCsvCell,
   deleteLogsByDateRange,
 };

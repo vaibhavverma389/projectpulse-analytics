@@ -1,4 +1,4 @@
-import { RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { Download, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { PROJECTS_LIST } from '../utils/formatters';
 
 export default function FiltersBar({
@@ -6,11 +6,13 @@ export default function FiltersBar({
   onChange,
   onReset,
   onRefresh,
+  onExportCsv,
   onOpenDeleteLogs,
   showProjectFilter = false,
   locations = [],
   isps = [],
   loading = false,
+  exporting = false,
 }) {
   const updateField = (key, value) => {
     onChange({ ...filters, [key]: value, page: 1 });
@@ -140,6 +142,17 @@ export default function FiltersBar({
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
+          {onExportCsv && (
+            <button
+              type="button"
+              onClick={onExportCsv}
+              disabled={exporting}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <Download className="h-3.5 w-3.5" />
+              {exporting ? 'Exporting...' : 'Export CSV'}
+            </button>
+          )}
           {onOpenDeleteLogs && (
             <button
               type="button"
