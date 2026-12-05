@@ -14,7 +14,7 @@ process.env.MONGODB_URI = '';
 
 const { createApp } = require('../src/app');
 const { signAdminToken, requireAdminAuth } = require('../src/middleware/auth');
-const { deleteLogsSchema } = require('../src/middleware/validate');
+const { deleteLogsSchema, collectSchema } = require('../src/middleware/validate');
 const { escapeCsvCell } = require('../src/services/statsService');
 const { VALID_PROJECT_SLUGS, PROJECT_ORIGINS, isValidProjectSlug } = require('../src/config/projects');
 
@@ -383,4 +383,78 @@ test('CSV export neutralizes formula injection and /api/export & DELETE /api/ses
   });
   assert.equal(activityUnauth.status, 401);
   assert.equal(activityUnauth.headers['access-control-allow-credentials'], 'true');
+});
+
+test('POST /api/collect/:project supports tracker CORS preflight and validates v2.0.0 batch payloads', async () => {
+  const sampleBatch = collectSchema.safeParse({
+    v: 2,
+    sdk: '2.0.0',
+    project: 'ecommerce',
+    vid: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6',
+    sent: Date.now(),
+    events: [
+      {
+        id: 'evt1234567890',
+        t: 'pageview',
+        n: 'page_view',
+        ts: Date.now(),
+        sid: 'sid1234567890abcdef',
+        p: '/products',
+        l: 'Products',
+        spa: 0,
+        pv: 1,
+        new_session: 1,
+        ctx: {
+          dev: 'desktop',
+          br: 'Chrome',
+          brv: '125',
+          os: 'Windows',
+          scr: '1920x1080',
+          vp: '1440x900',
+          lang: 'en-IN',
+          conn: '4g',
+          wd: false,
+          vt: 'new',
+          vn: 1,
+          src: { source: '(direct)', medium: '(none)', campaign: '', ref: '' },
+        },
+      },
+      {
+        id: 'evt1234567891',
+        t: 'ecommerce',
+        n: 'add_to_cart',
+        ts: Date.now(),
+        sid: 'sid1234567890abcdef',
+        p: '/products',
+        pr: { value: 499, currency: 'INR', itemId: 'sku1' },
+      },
+      {
+        id: 'evt1234567892',
+        t: 'page_leave',
+        n: 'page_leave',
+        ts: Date.now(),
+        sid: 'sid1234567890abcdef',
+        p: '/products',
+        why: 'hidden',
+        sc: 75,
+        eng: 12000,
+      },
+    ],
+  });
+  assert.equal(sampleBatch.success, true);
+
+  const app = createApp();
+  const collectPreflight = await invokeExpressApp(app, {
+    method: 'OPTIONS',
+    url: '/api/collect/portfolio',
+    headers: {
+      Origin: 'https://vaibhav-verma-portfolio.netlify.app',
+      'Access-Control-Request-Method': 'POST',
+    },
+  });
+  assert.equal(collectPreflight.status, 204);
+  assert.equal(
+    collectPreflight.headers['access-control-allow-origin'],
+    'https://vaibhav-verma-portfolio.netlify.app'
+  );
 });

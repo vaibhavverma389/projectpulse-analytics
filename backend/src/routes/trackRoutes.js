@@ -6,12 +6,14 @@ const {
   trackSchema,
   heartbeatSchema,
   eventSchema,
+  collectSchema,
 } = require('../middleware/validate');
 const { trackingLimiter } = require('../middleware/rateLimit');
 const {
   recordTrackVisit,
   recordHeartbeat,
   recordVisitorEvent,
+  recordCollectBatch,
 } = require('../services/sessionService');
 const { emitVisitorUpdate } = require('../socket/socketHandler');
 
@@ -93,6 +95,30 @@ router.post(
       return res.status(200).json({ ok: true });
     } catch (err) {
       console.error('[Event Error]', err.message);
+      return res.status(200).json({ ok: false });
+    }
+  }
+);
+
+router.post(
+  '/collect/:project',
+  trackingLimiter,
+  validateProjectParam,
+  parseBody(collectSchema),
+  ensureDatabase,
+  async (req, res) => {
+    try {
+      const { processed, notifications } = await recordCollectBatch(
+        req,
+        req.params.project,
+        req.validatedBody
+      );
+      for (const item of notifications) {
+        emitVisitorUpdate(item.eventName, item.payload);
+      }
+      return res.status(200).json({ ok: true, processed });
+    } catch (err) {
+      console.error('[Collect Batch Error]', err.message);
       return res.status(200).json({ ok: false });
     }
   }

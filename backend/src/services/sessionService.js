@@ -246,6 +246,9 @@ async function recordHeartbeat(projectSlug, payload) {
   return session;
 }
 
+const CLICK_LIKE_TYPES = new Set(['click', 'cta', 'form', 'download', 'outbound']);
+const DEMO_LIKE_TYPES = new Set(['demo', 'ecommerce', 'conversion', 'custom']);
+
 async function recordVisitorEvent(projectSlug, payload) {
   const project = getProjectMeta(projectSlug);
   if (!project) {
@@ -292,8 +295,8 @@ async function recordVisitorEvent(projectSlug, payload) {
   } else {
     updateDoc.$set.status = 'active';
     updateDoc.$inc = {
-      clickCount: eventType === 'click' ? 1 : 0,
-      demoEventCount: eventType === 'demo' ? 1 : 0,
+      clickCount: CLICK_LIKE_TYPES.has(eventType) ? 1 : 0,
+      demoEventCount: DEMO_LIKE_TYPES.has(eventType) ? 1 : 0,
     };
   }
 
@@ -316,10 +319,148 @@ async function recordVisitorEvent(projectSlug, payload) {
   return { session, event };
 }
 
+async function recordCollectBatch(req, projectSlug, payload) {
+  const project = getProjectMeta(projectSlug);
+  if (!project) {
+    throw new Error('Invalid project slug');
+  }
+
+  const events = [...payload.events].sort((a, b) => (a.ts || 0) - (b.ts || 0));
+  const notifications = [];
+
+  for (const ev of events) {
+    if (ev.t === 'pageview') {
+      const src = ev.ctx?.src;
+      const referrerUrl = src?.ref
+        ? src.ref.startsWith('http')
+          ? src.ref
+          : `https://${src.ref}`
+        : '';
+      const utmSource =
+        src?.source && src.source !== '(direct)' ? src.source : undefined;
+      const utmMedium =
+        src?.medium && src.medium !== '(none)' ? src.medium : undefined;
+      const utmCampaign = src?.campaign || undefined;
+
+      const { session, isNewSession } = await recordTrackVisit(req, projectSlug, {
+        sessionId: ev.sid,
+        page: ev.p || '/',
+        title: ev.l || 'Unknown',
+        referrer: referrerUrl,
+        isSpa: Boolean(ev.spa),
+        visitorType: ev.ctx?.vt || 'unknown',
+        screenResolution: ev.ctx?.scr,
+        viewportSize: ev.ctx?.vp,
+        language: ev.ctx?.lang,
+        connectionType: ev.ctx?.conn,
+        webdriver: ev.ctx?.wd,
+        utm: utmSource || utmMedium || utmCampaign
+          ? { utmSource, utmMedium, utmCampaign }
+          : undefined,
+      });
+
+      if (session && !session.network?.isBot) {
+        notifications.push({
+          eventName: isNewSession ? 'visitor:new' : 'visitor:update',
+          payload: { projectSlug, session },
+        });
+      }
+      continue;
+    }
+
+    if (ev.t === 'heartbeat') {
+      const session = await recordHeartbeat(projectSlug, {
+        sessionId: ev.sid,
+        page: ev.p,
+      });
+      if (session && !session.network?.isBot) {
+        notifications.push({
+          eventName: 'visitor:heartbeat',
+          payload: {
+            projectSlug,
+            sessionId: session.sessionId,
+            lastActivity: session.lastActivity,
+            durationSeconds: session.durationSeconds,
+            currentPage: session.currentPage,
+            status: session.status,
+            isOnline: session.device?.isOnline,
+          },
+        });
+      }
+      continue;
+    }
+
+    if (ev.t === 'page_leave') {
+      const isFinalExit = ev.why === 'hidden' || ev.why === 'timeout';
+      if (!isFinalExit) continue;
+
+      const result = await recordVisitorEvent(projectSlug, {
+        sessionId: ev.sid,
+        eventType: 'exit',
+        eventName: ev.why === 'timeout' ? 'session_timeout' : 'session_exit',
+        page: ev.p || '/',
+        label: ev.why || 'hidden',
+        metadata: {
+          ...(typeof ev.sc === 'number' ? { maxScrollPct: ev.sc } : {}),
+          ...(typeof ev.eng === 'number' ? { engagedMs: ev.eng } : {}),
+          ...(typeof ev.ms === 'number' ? { pageMs: ev.ms } : {}),
+        },
+      });
+      if (result?.session && !result.session.network?.isBot) {
+        notifications.push({
+          eventName: 'visitor:event',
+          payload: {
+            projectSlug,
+            session: result.session,
+            event: result.event,
+          },
+        });
+      }
+      continue;
+    }
+
+    const allowedV2Types = new Set([
+      'click',
+      'demo',
+      'cta',
+      'form',
+      'download',
+      'outbound',
+      'ecommerce',
+      'conversion',
+      'custom',
+      'scroll',
+    ]);
+    if (!allowedV2Types.has(ev.t)) continue;
+
+    const result = await recordVisitorEvent(projectSlug, {
+      sessionId: ev.sid,
+      eventType: ev.t,
+      eventName: ev.n || ev.t,
+      page: ev.p || '/',
+      label: ev.l || '',
+      metadata: ev.pr || {},
+    });
+    if (result?.session && !result.session.network?.isBot) {
+      notifications.push({
+        eventName: 'visitor:event',
+        payload: {
+          projectSlug,
+          session: result.session,
+          event: result.event,
+        },
+      });
+    }
+  }
+
+  return { processed: events.length, notifications };
+}
+
 module.exports = {
   sweepInactiveSessions,
   maybeSweepInactiveSessions,
   recordTrackVisit,
   recordHeartbeat,
   recordVisitorEvent,
+  recordCollectBatch,
 };
