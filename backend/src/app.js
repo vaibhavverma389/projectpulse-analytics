@@ -114,7 +114,10 @@ function createApp() {
 
   // Protected admin authentication & analytics APIs
   app.use('/api/auth', dashboardCors, authRoutes);
-  app.use(['/api/visitors', '/api/stats', '/api/sessions', '/api/logs', '/api/export'], dashboardCors);
+  app.use(
+    ['/api/visitors', '/api/stats', '/api/sessions', '/api/logs', '/api/export', '/api/activity'],
+    dashboardCors
+  );
   app.use('/api', analyticsRoutes);
 
   // Public ingestion endpoints (for tracked projects)
