@@ -8,6 +8,7 @@ const {
   getVisitorsList,
   getDashboardStats,
   getSessionDetail,
+  getRecentActivity,
   deleteSingleSession,
   exportVisitorsCsv,
   deleteLogsByDateRange,
@@ -50,6 +51,16 @@ router.get('/sessions/:id', requireAdminAuth, apiLimiter, ensureDatabase, async 
   } catch (err) {
     console.error('[Session Detail API Error]', err.message);
     return res.status(500).json({ error: 'Failed to load session details' });
+  }
+});
+
+router.get('/activity', requireAdminAuth, apiLimiter, ensureDatabase, async (req, res) => {
+  try {
+    const events = await getRecentActivity(req.query);
+    return res.json({ events });
+  } catch (err) {
+    console.error('[Recent Activity API Error]', err.message);
+    return res.status(500).json({ error: 'Failed to load recent activity' });
   }
 });
 
