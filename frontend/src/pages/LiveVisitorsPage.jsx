@@ -7,6 +7,7 @@ import KpiCards from '../components/KpiCards';
 import FiltersBar from '../components/FiltersBar';
 import VisitorTable from '../components/VisitorTable';
 import VisitorDetailDrawer from '../components/VisitorDetailDrawer';
+import DeleteLogsModal from '../components/DeleteLogsModal';
 import { formatIstTime, PROJECT_META } from '../utils/formatters';
 
 const INITIAL_LIVE_FILTERS = {
@@ -29,6 +30,8 @@ export default function LiveVisitorsPage() {
   const [facets, setFacets] = useState({ locations: [], isps: [] });
   const [liveFeed, setLiveFeed] = useState([]);
   const [selectedVisitor, setSelectedVisitor] = useState(null);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteNotice, setDeleteNotice] = useState('');
   const [loading, setLoading] = useState(true);
 
   const queryString = useMemo(() => {
@@ -181,11 +184,25 @@ export default function LiveVisitorsPage() {
         )}
       </div>
 
+      {deleteNotice && (
+        <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-4 py-3 text-sm text-emerald-300 flex items-center justify-between gap-3">
+          <span>{deleteNotice}</span>
+          <button
+            type="button"
+            onClick={() => setDeleteNotice('')}
+            className="text-xs text-emerald-200 hover:text-white cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       <FiltersBar
         filters={filters}
         onChange={setFilters}
         onReset={() => setFilters(INITIAL_LIVE_FILTERS)}
         onRefresh={fetchLive}
+        onOpenDeleteLogs={() => setDeleteModalOpen(true)}
         showProjectFilter
         locations={facets.locations}
         isps={facets.isps}
@@ -203,6 +220,25 @@ export default function LiveVisitorsPage() {
       <VisitorDetailDrawer
         visitor={selectedVisitor}
         onClose={() => setSelectedVisitor(null)}
+      />
+
+      <DeleteLogsModal
+        open={deleteModalOpen}
+        onClose={() => setDeleteModalOpen(false)}
+        initialProject={filters.project || 'all'}
+        initialDateFrom={filters.dateFrom}
+        initialDateTo={filters.dateTo}
+        initialLocation={filters.location}
+        initialIsp={filters.isp}
+        initialKeyword={filters.search}
+        locations={facets.locations}
+        isps={facets.isps}
+        onDeleted={(result) => {
+          setDeleteNotice(
+            `Deleted ${result.deletedSessions} sessions and ${result.deletedEvents} events.`
+          );
+          fetchLive();
+        }}
       />
     </Layout>
   );

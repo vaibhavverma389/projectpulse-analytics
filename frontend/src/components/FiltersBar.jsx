@@ -1,4 +1,4 @@
-import { RefreshCw, RotateCcw, Search } from 'lucide-react';
+import { RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { PROJECTS_LIST } from '../utils/formatters';
 
 export default function FiltersBar({
@@ -6,6 +6,7 @@ export default function FiltersBar({
   onChange,
   onReset,
   onRefresh,
+  onOpenDeleteLogs,
   showProjectFilter = false,
   locations = [],
   isps = [],
@@ -139,6 +140,16 @@ export default function FiltersBar({
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
+          {onOpenDeleteLogs && (
+            <button
+              type="button"
+              onClick={onOpenDeleteLogs}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 transition-colors cursor-pointer"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete Logs
+            </button>
+          )}
         </div>
       </div>
     </div>

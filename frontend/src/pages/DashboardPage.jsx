@@ -7,6 +7,7 @@ import ChartsSection from '../components/ChartsSection';
 import FiltersBar from '../components/FiltersBar';
 import VisitorTable from '../components/VisitorTable';
 import VisitorDetailDrawer from '../components/VisitorDetailDrawer';
+import DeleteLogsModal from '../components/DeleteLogsModal';
 import { PROJECT_META } from '../utils/formatters';
 
 function createInitialFilters(projectSlug, defaultStatus = 'all') {
@@ -30,6 +31,8 @@ export default function DashboardPage({ projectSlug = 'all' }) {
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [facets, setFacets] = useState({ locations: [], isps: [] });
   const [selectedVisitor, setSelectedVisitor] = useState(null);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteNotice, setDeleteNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -186,6 +189,19 @@ export default function DashboardPage({ projectSlug = 'all' }) {
         </div>
       )}
 
+      {deleteNotice && (
+        <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-4 py-3 text-sm text-emerald-300 flex items-center justify-between gap-3">
+          <span>{deleteNotice}</span>
+          <button
+            type="button"
+            onClick={() => setDeleteNotice('')}
+            className="text-xs text-emerald-200 hover:text-white cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       <KpiCards
         kpis={stats?.kpis}
         projectWise={stats?.projectWise}
@@ -203,6 +219,7 @@ export default function DashboardPage({ projectSlug = 'all' }) {
         onChange={setFilters}
         onReset={() => setFilters(createInitialFilters(projectSlug))}
         onRefresh={fetchAllData}
+        onOpenDeleteLogs={() => setDeleteModalOpen(true)}
         showProjectFilter={projectSlug === 'all'}
         locations={facets.locations}
         isps={facets.isps}
@@ -220,6 +237,25 @@ export default function DashboardPage({ projectSlug = 'all' }) {
       <VisitorDetailDrawer
         visitor={selectedVisitor}
         onClose={() => setSelectedVisitor(null)}
+      />
+
+      <DeleteLogsModal
+        open={deleteModalOpen}
+        onClose={() => setDeleteModalOpen(false)}
+        initialProject={filters.project || projectSlug}
+        initialDateFrom={filters.dateFrom}
+        initialDateTo={filters.dateTo}
+        initialLocation={filters.location}
+        initialIsp={filters.isp}
+        initialKeyword={filters.search}
+        locations={facets.locations}
+        isps={facets.isps}
+        onDeleted={(result) => {
+          setDeleteNotice(
+            `Deleted ${result.deletedSessions} sessions and ${result.deletedEvents} events.`
+          );
+          fetchAllData();
+        }}
       />
     </Layout>
   );
