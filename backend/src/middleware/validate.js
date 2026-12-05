@@ -48,6 +48,58 @@ const eventSchema = z.object({
   metadata: z.record(z.union([z.string(), z.number(), z.boolean()])).optional(),
 });
 
+const collectEventSchema = z.object({
+  id: z.string().max(80).optional(),
+  t: z.string().trim().min(1).max(32),
+  n: z.string().max(80).optional(),
+  ts: z.number().optional(),
+  sid: sessionIdSchema,
+  p: z.string().max(400).optional(),
+  l: z.string().max(160).optional(),
+  pr: z.record(z.union([z.string(), z.number(), z.boolean()])).optional(),
+  spa: z.union([z.boolean(), z.number()]).optional(),
+  pv: z.number().optional(),
+  eng: z.number().optional(),
+  ms: z.number().optional(),
+  sc: z.number().optional(),
+  why: z.string().max(32).optional(),
+  new_session: z.union([z.boolean(), z.number()]).optional(),
+  ctx: z
+    .object({
+      dev: z.string().max(24).optional(),
+      br: z.string().max(40).optional(),
+      brv: z.string().max(24).optional(),
+      os: z.string().max(40).optional(),
+      scr: z.string().max(24).optional(),
+      vp: z.string().max(24).optional(),
+      lang: z.string().max(24).optional(),
+      conn: z.string().max(24).optional(),
+      wd: z.boolean().optional(),
+      vt: z.enum(['new', 'returning', 'unknown']).optional(),
+      vn: z.number().optional(),
+      src: z
+        .object({
+          source: z.string().max(80).optional(),
+          medium: z.string().max(80).optional(),
+          campaign: z.string().max(80).optional(),
+          term: z.string().max(80).optional(),
+          content: z.string().max(80).optional(),
+          ref: z.string().max(160).optional(),
+        })
+        .optional(),
+    })
+    .optional(),
+});
+
+const collectSchema = z.object({
+  v: z.number().optional(),
+  sdk: z.string().max(24).optional(),
+  project: z.string().max(40).optional(),
+  vid: z.string().max(80).optional(),
+  sent: z.number().optional(),
+  events: z.array(collectEventSchema).min(1).max(50),
+});
+
 const loginSchema = z.object({
   code: z.string().trim().min(6).max(20),
   mode: z.enum(['totp', 'recovery']).optional().default('totp'),
@@ -139,6 +191,7 @@ module.exports = {
   trackSchema,
   heartbeatSchema,
   eventSchema,
+  collectSchema,
   loginSchema,
   deleteLogsSchema,
   validateProjectParam,

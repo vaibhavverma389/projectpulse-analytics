@@ -331,7 +331,19 @@ async function getDashboardStats(query = {}) {
     VisitorEvent.aggregate([
       {
         $match: {
-          eventType: { $in: ['click', 'demo'] },
+          eventType: {
+            $in: [
+              'click',
+              'demo',
+              'cta',
+              'form',
+              'download',
+              'outbound',
+              'ecommerce',
+              'conversion',
+              'custom',
+            ],
+          },
           ...(query.project && VALID_PROJECT_SLUGS.includes(query.project)
             ? { projectSlug: query.project }
             : {}),

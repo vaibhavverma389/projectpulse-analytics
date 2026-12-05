@@ -29,8 +29,8 @@ function createApp() {
   );
 
   app.use(cookieParser());
-  app.use(express.json({ limit: '32kb' }));
-  app.use(express.text({ type: 'text/plain', limit: '32kb' }));
+  app.use(express.json({ limit: '64kb' }));
+  app.use(express.text({ type: 'text/plain', limit: '64kb' }));
 
   const dashboardCors = cors({
     origin(origin, callback) {
@@ -121,7 +121,7 @@ function createApp() {
   app.use('/api', analyticsRoutes);
 
   // Public ingestion endpoints (for tracked projects)
-  app.use(['/api/track', '/api/heartbeat', '/api/events'], trackerCors);
+  app.use(['/api/track', '/api/heartbeat', '/api/events', '/api/collect'], trackerCors);
   app.use('/api', trackRoutes);
 
   // CORS / general error handler

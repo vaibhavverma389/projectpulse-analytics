@@ -22,7 +22,21 @@ const visitorEventSchema = new mongoose.Schema(
     eventType: {
       type: String,
       required: true,
-      enum: ['pageview', 'click', 'demo', 'exit'],
+      enum: [
+        'pageview',
+        'click',
+        'demo',
+        'exit',
+        'cta',
+        'form',
+        'download',
+        'outbound',
+        'ecommerce',
+        'conversion',
+        'custom',
+        'scroll',
+        'page_leave',
+      ],
     },
     eventName: {
       type: String,
