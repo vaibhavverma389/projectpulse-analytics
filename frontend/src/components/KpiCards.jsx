@@ -66,10 +66,22 @@ export default function KpiCards({ kpis, projectWise, showProjectBreakdown }) {
       </div>
 
       {kpis && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           <div className="rounded-lg bg-slate-900/50 border border-slate-800/70 px-3.5 py-2.5 flex items-center justify-between text-xs">
             <span className="text-slate-400">Bounce Rate</span>
             <span className="font-mono font-semibold text-slate-100">{kpis.bounceRate ?? 0}%</span>
+          </div>
+          <div className="rounded-lg bg-slate-900/50 border border-slate-800/70 px-3.5 py-2.5 flex items-center justify-between text-xs">
+            <span className="text-slate-400">Avg Engaged</span>
+            <span className="font-mono font-semibold text-cyan-300">
+              {formatDuration(kpis.avgEngagedSeconds ?? 0)}
+            </span>
+          </div>
+          <div className="rounded-lg bg-slate-900/50 border border-slate-800/70 px-3.5 py-2.5 flex items-center justify-between text-xs">
+            <span className="text-slate-400">Avg Scroll</span>
+            <span className="font-mono font-semibold text-violet-300">
+              {kpis.avgScrollPercent ?? 0}%
+            </span>
           </div>
           <div className="rounded-lg bg-slate-900/50 border border-slate-800/70 px-3.5 py-2.5 flex items-center justify-between text-xs">
             <span className="text-slate-400">New / Returning</span>
@@ -84,7 +96,7 @@ export default function KpiCards({ kpis, projectWise, showProjectBreakdown }) {
             </span>
           </div>
           <div className="rounded-lg bg-slate-900/50 border border-slate-800/70 px-3.5 py-2.5 flex items-center justify-between text-xs">
-            <span className="text-slate-400">VPN / Proxy Flags</span>
+            <span className="text-slate-400">VPN / Proxy</span>
             <span className="font-mono font-semibold text-amber-300">{kpis.vpnSessions ?? 0}</span>
           </div>
         </div>

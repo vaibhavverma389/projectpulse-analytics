@@ -99,6 +99,7 @@ test('tracker.js parses cleanly as valid JavaScript', () => {
 function invokeExpressApp(app, { method, url, headers = {} }) {
   return new Promise((resolve, reject) => {
     const socket = new PassThrough();
+    socket.resume();
     socket.remoteAddress = '127.0.0.1';
     const req = new http.IncomingMessage(socket);
     req.method = method;

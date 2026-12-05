@@ -243,12 +243,42 @@ export default function VisitorDetailDrawer({ visitor, onClose, onDeleted }) {
               <InfoItem label="First Activity (IST)" value={formatIstDateTime(session.firstActivity)} />
               <InfoItem label="Last Activity (IST)" value={formatIstDateTime(session.lastActivity)} />
               <InfoItem label="Session Duration" value={formatDuration(session.durationSeconds)} />
+              <InfoItem
+                label="Engaged Time"
+                value={formatDuration(session.engagedSeconds || 0)}
+              />
+              <InfoItem
+                label="Max Scroll Depth"
+                value={`${session.maxScrollPercent ?? 0}%`}
+              />
+              <InfoItem
+                label="Engagement"
+                value={
+                  session.isEngaged || (session.engagedSeconds || 0) >= 10 || (session.pageViews || 0) >= 2
+                    ? 'Engaged'
+                    : 'Brief / Single Page'
+                }
+              />
               <InfoItem label="Total Page Views" value={String(session.pageViews ?? 0)} />
               <InfoItem label="Approved Clicks" value={String(session.clickCount ?? 0)} />
-              <InfoItem label="Demo Usage Events" value={String(session.demoEventCount ?? 0)} />
+              <InfoItem label="Demo / Goal Events" value={String(session.demoEventCount ?? 0)} />
               <InfoItem label="Referrer Domain" value={session.referrerDomain || 'Direct'} />
               <InfoItem label="UTM Source" value={session.utmSource} />
-              <InfoItem label="Visitor Type" value={session.visitorType} />
+              <InfoItem label="UTM Medium" value={session.utmMedium} />
+              <InfoItem label="UTM Campaign" value={session.utmCampaign} />
+              {session.utmTerm && session.utmTerm !== 'Unknown' && (
+                <InfoItem label="UTM Term" value={session.utmTerm} />
+              )}
+              {session.utmContent && session.utmContent !== 'Unknown' && (
+                <InfoItem label="UTM Content" value={session.utmContent} />
+              )}
+              <InfoItem
+                label="Visitor Type"
+                value={`${safeText(session.visitorType)} (Visit #${session.visitNumber || 1})`}
+              />
+              {session.sdkVersion && (
+                <InfoItem label="Tracker SDK" value={`v${session.sdkVersion}`} mono />
+              )}
             </div>
           </section>
 
@@ -289,37 +319,57 @@ export default function VisitorDetailDrawer({ visitor, onClose, onDeleted }) {
           <section className="space-y-3">
             <div className="flex items-center gap-2 text-sm font-semibold text-white">
               <MousePointerClick className="h-4 w-4 text-pink-400" />
-              <h3>Clicks &amp; Demo Usage Events</h3>
+              <h3>Recorded Interactions, Scroll &amp; Conversion Events</h3>
             </div>
             {events.filter((e) => e.eventType !== 'pageview').length > 0 ? (
               <div className="space-y-2">
                 {events
                   .filter((e) => e.eventType !== 'pageview')
-                  .map((ev) => (
-                    <div
-                      key={ev._id}
-                      className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-slate-950/70 border border-slate-800 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <span className="inline-block uppercase text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 mr-2">
-                          {ev.eventType}
+                  .map((ev) => {
+                    const metaEntries =
+                      ev.metadata && typeof ev.metadata === 'object'
+                        ? Object.entries(ev.metadata)
+                        : [];
+                    return (
+                      <div
+                        key={ev._id}
+                        className="flex items-start justify-between gap-3 px-3 py-2.5 rounded-lg bg-slate-950/70 border border-slate-800 text-xs"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div>
+                            <span className="inline-block uppercase text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 mr-2">
+                              {ev.eventType}
+                            </span>
+                            <span className="text-slate-100 font-medium">{ev.eventName}</span>
+                            {ev.label && (
+                              <span className="text-slate-400 ml-2">({ev.label})</span>
+                            )}
+                          </div>
+                          <p className="text-slate-500 font-mono text-[11px]">{ev.page}</p>
+                          {metaEntries.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 pt-0.5">
+                              {metaEntries.map(([k, v]) => (
+                                <span
+                                  key={k}
+                                  className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 font-mono text-[10px] text-sky-300"
+                                >
+                                  {k}: {String(v)}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <span className="text-slate-400 shrink-0 whitespace-nowrap">
+                          {formatIstDateTime(ev.timestamp)}
                         </span>
-                        <span className="text-slate-100 font-medium">{ev.eventName}</span>
-                        {ev.label && (
-                          <span className="text-slate-400 ml-2">({ev.label})</span>
-                        )}
-                        <p className="text-slate-500 font-mono text-[11px] mt-0.5">{ev.page}</p>
                       </div>
-                      <span className="text-slate-400 shrink-0 whitespace-nowrap">
-                        {formatIstDateTime(ev.timestamp)}
-                      </span>
-                    </div>
-                  ))}
+                    );
+                  })}
               </div>
             ) : (
               <p className="text-xs text-slate-500 flex items-center gap-1.5">
                 <Shield className="h-3.5 w-3.5 text-slate-600" />
-                No click or demo events recorded for this session.
+                No interaction, scroll, or conversion events recorded for this session.
               </p>
             )}
           </section>

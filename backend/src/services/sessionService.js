@@ -74,6 +74,13 @@ async function recordTrackVisit(req, projectSlug, payload) {
   const visitorType = ['new', 'returning'].includes(payload.visitorType)
     ? payload.visitorType
     : 'unknown';
+  const visitNumber =
+    typeof payload.visitNumber === 'number' && payload.visitNumber >= 1
+      ? Math.round(payload.visitNumber)
+      : 1;
+  const sdkVersion = cleanString(payload.sdkVersion, '1.0.0', 24);
+  const utmTerm = cleanString(payload.utm?.utmTerm, 'Unknown', 80);
+  const utmContent = cleanString(payload.utm?.utmContent, 'Unknown', 80);
 
   const clientIp = extractClientIp(req);
   const networkBase = await lookupNetworkInfo(clientIp, req.headers);
@@ -112,6 +119,10 @@ async function recordTrackVisit(req, projectSlug, payload) {
           utmSource: utm.utmSource,
           utmMedium: utm.utmMedium,
           utmCampaign: utm.utmCampaign,
+          utmTerm,
+          utmContent,
+          visitNumber,
+          sdkVersion,
           firstActivity: now,
           createdAt: now,
           visitorType,
@@ -223,6 +234,14 @@ async function recordHeartbeat(projectSlug, payload) {
     lastActivity: now,
     durationSeconds,
   };
+
+  if (typeof payload.engagedSeconds === 'number' && payload.engagedSeconds >= 0) {
+    const engSec = Math.round(payload.engagedSeconds);
+    updateFields.engagedSeconds = engSec;
+    if (engSec >= 10) {
+      updateFields.isEngaged = true;
+    }
+  }
 
   if (page) {
     updateFields.currentPage = page;
@@ -341,6 +360,8 @@ async function recordCollectBatch(req, projectSlug, payload) {
       const utmMedium =
         src?.medium && src.medium !== '(none)' ? src.medium : undefined;
       const utmCampaign = src?.campaign || undefined;
+      const utmTerm = src?.term || undefined;
+      const utmContent = src?.content || undefined;
 
       const { session, isNewSession } = await recordTrackVisit(req, projectSlug, {
         sessionId: ev.sid,
@@ -349,14 +370,17 @@ async function recordCollectBatch(req, projectSlug, payload) {
         referrer: referrerUrl,
         isSpa: Boolean(ev.spa),
         visitorType: ev.ctx?.vt || 'unknown',
+        visitNumber: ev.ctx?.vn,
+        sdkVersion: payload.sdk || '2.0.0',
         screenResolution: ev.ctx?.scr,
         viewportSize: ev.ctx?.vp,
         language: ev.ctx?.lang,
         connectionType: ev.ctx?.conn,
         webdriver: ev.ctx?.wd,
-        utm: utmSource || utmMedium || utmCampaign
-          ? { utmSource, utmMedium, utmCampaign }
-          : undefined,
+        utm:
+          utmSource || utmMedium || utmCampaign || utmTerm || utmContent
+            ? { utmSource, utmMedium, utmCampaign, utmTerm, utmContent }
+            : undefined,
       });
 
       if (session && !session.network?.isBot) {
@@ -372,6 +396,7 @@ async function recordCollectBatch(req, projectSlug, payload) {
       const session = await recordHeartbeat(projectSlug, {
         sessionId: ev.sid,
         page: ev.p,
+        engagedSeconds: typeof ev.eng === 'number' ? Math.round(ev.eng / 1000) : undefined,
       });
       if (session && !session.network?.isBot) {
         notifications.push({
@@ -391,10 +416,39 @@ async function recordCollectBatch(req, projectSlug, payload) {
     }
 
     if (ev.t === 'page_leave') {
+      const maxPatch = {};
+      if (typeof ev.sc === 'number' && ev.sc >= 0) {
+        maxPatch.maxScrollPercent = Math.min(100, Math.round(ev.sc));
+      }
+      if (typeof ev.se === 'number' && ev.se >= 0) {
+        maxPatch.engagedSeconds = Math.round(ev.se / 1000);
+      } else if (typeof ev.eng === 'number' && ev.eng >= 0) {
+        maxPatch.engagedSeconds = Math.round(ev.eng / 1000);
+      }
+
+      const leaveUpdate = {};
+      if (Object.keys(maxPatch).length > 0) {
+        leaveUpdate.$max = maxPatch;
+      }
+      if (ev.es === 1) {
+        leaveUpdate.$set = { isEngaged: true };
+      }
+      if (Object.keys(leaveUpdate).length > 0) {
+        await VisitorSession.updateOne({ projectSlug, sessionId: ev.sid }, leaveUpdate);
+      }
+
       const isFinalExit = ev.why === 'hidden' || ev.why === 'timeout';
       if (!isFinalExit) continue;
 
-      const result = await recordVisitorEvent(projectSlug, {
+      if (ev.t === 'scroll') {
+      const scrollPct = Math.min(100, Math.max(0, Math.round(Number(ev.l) || 0)));
+      await VisitorSession.updateOne(
+        { projectSlug, sessionId: ev.sid },
+        { $max: { maxScrollPercent: scrollPct }, $set: { lastActivity: new Date() } }
+      );
+    }
+
+    const result = await recordVisitorEvent(projectSlug, {
         sessionId: ev.sid,
         eventType: 'exit',
         eventName: ev.why === 'timeout' ? 'session_timeout' : 'session_exit',
@@ -432,6 +486,14 @@ async function recordCollectBatch(req, projectSlug, payload) {
       'scroll',
     ]);
     if (!allowedV2Types.has(ev.t)) continue;
+
+    if (ev.t === 'scroll') {
+      const scrollPct = Math.min(100, Math.max(0, Math.round(Number(ev.l) || 0)));
+      await VisitorSession.updateOne(
+        { projectSlug, sessionId: ev.sid },
+        { $max: { maxScrollPercent: scrollPct }, $set: { lastActivity: new Date() } }
+      );
+    }
 
     const result = await recordVisitorEvent(projectSlug, {
       sessionId: ev.sid,

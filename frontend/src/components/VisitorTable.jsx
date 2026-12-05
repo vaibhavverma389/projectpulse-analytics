@@ -147,7 +147,14 @@ export default function VisitorTable({
                     </td>
 
                     <td className="py-3 px-4 whitespace-nowrap text-xs font-mono text-slate-200">
-                      {formatDuration(v.durationSeconds)}
+                      <p>{formatDuration(v.durationSeconds)}</p>
+                      {(v.maxScrollPercent > 0 || v.engagedSeconds > 0) && (
+                        <p className="text-[11px] text-slate-400">
+                          {v.engagedSeconds > 0 ? `${formatDuration(v.engagedSeconds)} eng` : ''}
+                          {v.engagedSeconds > 0 && v.maxScrollPercent > 0 ? ' • ' : ''}
+                          {v.maxScrollPercent > 0 ? `${v.maxScrollPercent}% scroll` : ''}
+                        </p>
+                      )}
                     </td>
 
                     <td className="py-3 px-4 whitespace-nowrap text-xs text-slate-300">

@@ -75,6 +75,23 @@ const visitorSessionSchema = new mongoose.Schema(
       type: String,
       default: 'Unknown',
     },
+    utmTerm: {
+      type: String,
+      default: 'Unknown',
+    },
+    utmContent: {
+      type: String,
+      default: 'Unknown',
+    },
+    visitNumber: {
+      type: Number,
+      default: 1,
+      min: 1,
+    },
+    sdkVersion: {
+      type: String,
+      default: '1.0.0',
+    },
     firstActivity: {
       type: Date,
       default: Date.now,
@@ -87,6 +104,21 @@ const visitorSessionSchema = new mongoose.Schema(
       type: Number,
       default: 0,
       min: 0,
+    },
+    engagedSeconds: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    maxScrollPercent: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 100,
+    },
+    isEngaged: {
+      type: Boolean,
+      default: false,
     },
     pageViews: {
       type: Number,

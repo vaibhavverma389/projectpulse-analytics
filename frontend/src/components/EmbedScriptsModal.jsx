@@ -47,6 +47,12 @@ export default function EmbedScriptsModal({ open, onClose }) {
         </div>
 
         <div className="p-5 space-y-3 overflow-y-auto">
+          <div className="rounded-xl bg-slate-950/80 border border-slate-800 px-3.5 py-2.5 text-[11px] text-slate-300 leading-relaxed">
+            Optional v2 attributes:{' '}
+            <code className="text-emerald-300">data-auto-click=&quot;true&quot;</code> (track all buttons),{' '}
+            <code className="text-emerald-300">data-consent=&quot;required&quot;</code>,{' '}
+            <code className="text-emerald-300">data-debug=&quot;true&quot;</code>.
+          </div>
           {PROJECTS_LIST.map((project) => {
             const tag = buildTag(project.slug);
             const isCopied = copiedSlug === project.slug;
